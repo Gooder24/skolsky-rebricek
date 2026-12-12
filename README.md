@@ -1,0 +1,54 @@
+# Školský rebríček TypeGG
+
+Rebríček hráčov [TypeGG](https://typegg.io) z jednej školy. Žiak sa prihlási školským Microsoft účtom, zadá svoju
+prezývku z TypeGG a overí ju kódom, ktorý si na chvíľu dá do Display name alebo do poľa Keyboard na svojom profile.
+Rebríček potom ukazuje jeho CPM (WPM z TypeGG × 5), presnosť, počet pretekov a pp za týždeň, 30 dní alebo celkovo,
+s filtrom podľa triedy. Turnaje sa hrajú priamo na TypeGG; táto stránka len ukazuje výsledky.
+
+Beží na https://dvoriste.xyz/typegg pre Obchodnú akadémiu sv. Tomáša Akvinského v Žiline.
+
+## Čo si pamätá
+
+- Z prihlásenia len HMAC z `sub`, ktorý Microsoft dáva tejto appke (iný pre každú appku). Žiadne meno, e-mail ani heslo.
+- Prezývku a ID hráča na TypeGG, triedu, ktorú si žiak vybral, a jeho preteky z verejného API TypeGG.
+- Odpojenie prezývky zmaže hráča aj jeho preteky.
+
+## Prihlásenie bez tajomstva
+
+Microsoft vráti prehliadač s `id_token` (`response_type=id_token`, `response_mode=form_post`). Server overí podpis
+kľúčmi tenanta školy, vydavateľa, publikum, čas a nonce. Appka v Entra ID nepotrebuje client secret, takže nič
+nevyprší a netreba ho meniť.
+
+Registrácia v Entra ID tenanta školy (App registrations → New registration):
+
+- Supported account types: Accounts in this organizational directory only
+- Redirect URI: Web, `https://<adresa>/auth`
+- Authentication: zapnúť ID tokens (used for implicit and hybrid flows)
+
+## Spustenie
+
+Node 24, bez závislostí za behu (`node:http`, `node:sqlite`).
+
+```sh
+npm install          # len typescript a @types/node na kontrolu
+npm test             # overenie tokenu a celý postup proti falošnému TypeGG
+npm run check        # tsc --noEmit
+DEV_LOGIN=1 BASE_PATH=/typegg node src/server.ts   # u seba: /typegg/dev-login?as=meno prihlási bez Microsoftu
+```
+
+Premenné prostredia (`src/config.ts`):
+
+| Premenná | Význam |
+|---|---|
+| `PUBLIC_URL` | verejná adresa, napr. `https://dvoriste.xyz/typegg` |
+| `BASE_PATH` | cesta, na ktorej stránka beží, napr. `/typegg` |
+| `SECRET` | kľúč na HMAC (`openssl rand -hex 32`) |
+| `MS_TENANT`, `MS_CLIENT_ID` | tenant školy a Application (client) ID registrácie |
+| `SCHOOL_NAME`, `CLASSES` | názov školy a triedy na výber (oddelené čiarkou) |
+| `DB`, `PORT`, `HOST`, `REFRESH_MINUTES` | databáza, port, adresa, ako často ťahať TypeGG |
+
+`DEV_LOGIN=1` je len na skúšanie u seba; s `https://` v `PUBLIC_URL` server nenaštartuje.
+
+## Licencia
+
+MIT
