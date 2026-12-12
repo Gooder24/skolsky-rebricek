@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { refreshAll } from "../src/board.ts";
+import { refreshAll, refreshPlayer } from "../src/board.ts";
 import { loadConfig } from "../src/config.ts";
 import { openDb } from "../src/db.ts";
 import { makeApp } from "../src/server.ts";
@@ -111,6 +111,18 @@ test("unlinking removes the name and its races", async () => {
   await ana("/dev-login?as=ana");
   assert.match((await ana("/odpojit", {})).html, /odpojená/);
   assert.ok(!(await ana("/?period=celkovo")).html.includes("Rychlik"));
+  assert.equal((db.prepare("SELECT COUNT(*) AS n FROM races WHERE user_id = 'u1'").get() as { n: number }).n, 0);
+});
+
+test("races fetched after an unlink are not stored", async () => {
+  const cara = browser();
+  await cara("/dev-login?as=cara");
+  const code = (await cara("/zacat", { prezyvka: "Rychlik", trieda: "III.A" })).html.match(/OATA-[A-Z0-9]{4}/)?.[0];
+  profiles.get("u1")!.displayName = `${code}`;
+  await cara("/overit", {});
+  const player = db.prepare("SELECT * FROM players WHERE user_id = 'u1'").get() as Parameters<typeof refreshPlayer>[2];
+  await cara("/odpojit", {});
+  await refreshPlayer(db, process.env.TYPEGG_API!, player);
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM races WHERE user_id = 'u1'").get() as { n: number }).n, 0);
 });
 

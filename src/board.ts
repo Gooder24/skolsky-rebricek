@@ -19,8 +19,10 @@ export async function refreshPlayer(db: Db, api: string, p: Player) {
   const last = db.prepare("SELECT MAX(ts) AS ts FROM races WHERE user_id = ?").get(p.user_id) as { ts: number | null };
   const since = new Date(last.ts ?? 0).toISOString();
   const races = await fetchRacesSince(api, p.user_id, since);
-  const add = db.prepare("INSERT OR IGNORE INTO races (race_id, user_id, ts, wpm, accuracy, pp) VALUES (?, ?, ?, ?, ?, ?)");
-  for (const r of races) add.run(r.raceId, p.user_id, Date.parse(r.timestamp), r.wpm, r.accuracy, r.pp ?? 0);
+  // Only while the player is still linked: an unlink during the fetch must not bring the races back.
+  const add = db.prepare(`INSERT OR IGNORE INTO races (race_id, user_id, ts, wpm, accuracy, pp)
+    SELECT ?, user_id, ?, ?, ?, ? FROM players WHERE user_id = ?`);
+  for (const r of races) add.run(r.raceId, Date.parse(r.timestamp), r.wpm, r.accuracy, r.pp ?? 0, p.user_id);
 }
 
 /** Every player once, one after another, so TypeGG sees a few requests a minute at most. */
