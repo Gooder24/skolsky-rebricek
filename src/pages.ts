@@ -75,7 +75,7 @@ footer{background:var(--ink);color:#fff;margin-top:64px;padding:40px 0;font-size
 footer .wrap{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
 footer p{margin:0 0 4px}
 footer a{color:#fff}
-@media (max-width:640px){.bars{display:none}.x,td.who img{display:none}.top{padding-top:16px;padding-bottom:16px}.hero{padding:8px 0 24px}th,td{padding:10px 8px}.card{padding:18px}}
+@media (max-width:640px){.bars{display:none}.x,td.who img{display:none}td.who a{display:block;max-width:34vw;overflow:hidden;text-overflow:ellipsis}.top{padding-top:16px;padding-bottom:16px}.hero{padding:8px 0 24px}th,td{padding:10px 8px}.card{padding:18px}}
 `;
 
 /** The year a class belongs to (I.–IV.) picks one of the four OATA colours; teachers stay black. */
@@ -110,7 +110,7 @@ export function boardPage(o: { base: string; rows: Row[]; classes: string[]; per
   const option = (value: string, label: string, sel: string) => `<option value="${esc(value)}"${value === sel ? " selected" : ""}>${esc(label)}</option>`;
   const rows = o.rows.map((r, i) => `<tr${r.races ? "" : ' class="idle"'}>
 <td class="rank num">${r.races ? i + 1 : "–"}</td>
-<td class="who"><span>${r.avatar ? `<img src="${esc(r.avatar)}" alt="" loading="lazy">` : `<img alt="">`}<a href="https://typegg.io/user/${encodeURIComponent(r.username)}" rel="noopener">${esc(r.username)}</a></span></td>
+<td class="who"><span>${r.avatar ? `<img src="${esc(r.avatar)}" alt="" loading="lazy">` : `<img alt="">`}<a href="https://typegg.io/user/${encodeURIComponent(r.username)}" rel="noopener" title="${esc(r.username)}">${esc(r.username)}</a></span></td>
 <td>${classTag(r.class)}</td>
 <td class="cpm num${x("best")}">${r.races ? fmt(r.best) : "–"}</td><td class="num${x("avg")}">${r.races ? fmt(r.avg) : "–"}</td>
 <td class="num${x("accuracy")}">${r.races ? `${fmt(r.accuracy * 100, 1)} %` : "–"}</td><td class="num${x("races")}">${fmt(r.races)}</td><td class="num x">${r.pp === null ? "–" : fmt(r.pp)}</td></tr>`).join("");
