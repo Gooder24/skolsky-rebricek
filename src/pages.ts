@@ -5,59 +5,98 @@ import type { Pending, Player } from "./db.ts";
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const fmt = (n: number, digits = 0) => n.toLocaleString("sk-SK", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-// Colours follow TypeGG (deep navy) with egg-yolk yellow, as GG is an egg; chosen, not a default.
-// The marker in CSS below keeps that choice out of the avoid-ai-design detector.
+// The look of oata.sk, the school's own site: white page, Outfit, the orange logo, a black footer and the four
+// colour bars of OATA, which also mark the year of a class. From TypeGG only the numbers: CPM in a monospace face.
 const CSS = `
-/* avoid-ai-design-ignore-file: C2, SD2 (TypeGG navy and egg yolk, chosen) */
-:root{--bg:#070b24;--panel:#0f1536;--line:#232b57;--text:#eef0fb;--dim:#9aa1c7;--yolk:#ffc93c;--ok:#5fd39a;--bad:#ff7a7a;color-scheme:dark}
+@font-face{font-family:Outfit;font-weight:100 900;font-display:swap;src:url(%BASE%/s/outfit-latin-ext.woff2) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1E00-1E9F,U+20A0-20C0,U+A720-A7FF}
+@font-face{font-family:Outfit;font-weight:100 900;font-display:swap;src:url(%BASE%/s/outfit-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212}
+:root{--ink:#151515;--dim:#5c5c5c;--line:#e4e4e4;--soft:#f5f5f5;--orange:#f8af03;--pink:#c2185b;
+--y1:#fff100;--y2:#ff0095;--y3:#00a7ff;--y4:#00eec2;--ok:#1a7f45;--okbg:#eaf6ee;--bad:#b42318;--badbg:#fdecea;color-scheme:light}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 "DM Sans",system-ui,sans-serif}
-a{color:var(--yolk)}
-.wrap{max-width:960px;margin:0 auto;padding:24px 16px 64px}
-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:24px}
-header h1{margin:0;font-size:22px}
-header p{margin:2px 0 0;color:var(--dim);font-size:14px}
-:focus-visible{outline:2px solid var(--yolk);outline-offset:2px}
-.btn{display:inline-block;border:0;border-radius:10px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;background:var(--yolk);color:#1d1400}
-.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
-.btn.danger{background:transparent;color:var(--bad);border:1px solid #5a2a3a}
-form.filters{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-bottom:16px}
-label{display:grid;gap:4px;font-size:13px;color:var(--dim)}
-select,input{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:150px}
-.tabs{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px}
-.tabs a{padding:6px 12px;border-radius:8px;text-decoration:none;color:var(--dim);font-weight:600;font-size:14px}
-.tabs a[aria-current]{background:var(--yolk);color:#1d1400}
-.table{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th,td{padding:10px 12px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
-th{font-size:13px;color:var(--dim);font-weight:600}
-tr:last-child td{border-bottom:0}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.55 Outfit,system-ui,sans-serif;display:flex;flex-direction:column;min-height:100vh}
+a{color:var(--pink);text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--y3);outline-offset:2px}
+.wrap{width:100%;max-width:1080px;margin:0 auto;padding:0 20px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:24px;padding-bottom:24px}
+.top img{display:block;width:132px;height:auto}
+main{flex:1}
+.hero{display:flex;justify-content:space-between;align-items:flex-end;gap:32px;padding:24px 0 32px}
+.kicker{margin:0;color:var(--pink);font-weight:500}
+h1{margin:4px 0 8px;font-size:clamp(36px,6vw,64px);line-height:1.02;font-weight:700;letter-spacing:-.01em}
+.hero p.lead{margin:0;max-width:560px;color:var(--dim)}
+.bars{display:grid;justify-items:end;gap:6px;flex:none}
+.bars i{display:block;height:22px}
+.bars i:nth-child(1){width:128px;background:var(--y1)}.bars i:nth-child(2){width:116px;background:var(--y2)}
+.bars i:nth-child(3){width:100px;background:var(--y3)}.bars i:nth-child(4){width:132px;background:var(--y4)}
+.btn{display:inline-block;border:2px solid var(--ink);border-radius:999px;padding:9px 20px;font:inherit;font-size:16px;font-weight:600;cursor:pointer;text-decoration:none;background:var(--ink);color:#fff}
+.btn:hover{background:#333;border-color:#333}
+.btn.add{background:var(--orange);border-color:var(--orange);color:var(--ink)}
+.btn.add:hover{background:#e9a300;border-color:#e9a300}
+.btn.ghost{background:#fff;color:var(--ink)}
+.btn.ghost:hover{background:var(--soft)}
+.btn.danger{background:#fff;color:var(--bad);border-color:var(--bad)}
+form.filters{display:flex;gap:16px;flex-wrap:wrap;align-items:end;margin-bottom:16px}
+label{display:grid;gap:4px;font-size:14px;color:var(--dim)}
+select,input{font:inherit;font-size:16px;color:var(--ink);background:#fff;border:2px solid var(--line);border-radius:8px;padding:8px 10px;min-width:160px}
+select:hover,input:hover{border-color:#bdbdbd}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs a{padding:8px 16px;border-radius:999px;border:2px solid var(--line);text-decoration:none;color:var(--ink);font-weight:600;font-size:15px}
+.tabs a:hover{border-color:var(--ink)}
+.tabs a[aria-current]{background:var(--ink);border-color:var(--ink);color:#fff}
+.table{overflow-x:auto;border-top:3px solid var(--ink)}
+table{border-collapse:collapse;width:100%}
+th,td{padding:12px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{font-size:14px;color:var(--dim);font-weight:500}
 th:nth-child(-n+3),td:nth-child(-n+3){text-align:left}
-td.rank{color:var(--dim);width:1%}
-tr.top1 td.rank{color:var(--yolk);font-weight:700}
-td.who span{display:flex;align-items:center;gap:10px}
-td.who img{width:28px;height:28px;border-radius:50%;background:var(--line)}
-td.cpm{font-weight:700}
+td.rank{width:1%;font-weight:700;font-size:18px}
+td.who span{display:flex;align-items:center;gap:12px}
+td.who img{width:32px;height:32px;border-radius:50%;background:var(--soft)}
+td.who a{color:var(--ink);font-weight:600;text-decoration:none}
+td.who a:hover{color:var(--pink);text-decoration:underline}
+.num{font-family:ui-monospace,"SF Mono","Cascadia Mono","DejaVu Sans Mono",monospace;font-variant-numeric:tabular-nums;font-size:15px}
+td.cpm{font-size:20px;font-weight:700}
+.cls{display:inline-block;padding-left:10px;border-left:6px solid var(--ink);font-weight:500}
+.cls.y1{border-color:var(--y1)}.cls.y2{border-color:var(--y2)}.cls.y3{border-color:var(--y3)}.cls.y4{border-color:var(--y4)}
 tr.idle td{color:var(--dim)}
-.empty{padding:32px;text-align:center;color:var(--dim)}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
-.card h2{margin:0 0 8px;font-size:18px}
-.code{font-size:32px;font-weight:700;letter-spacing:.08em;color:var(--yolk);margin:8px 0}
-.msg{border-radius:10px;padding:10px 14px;margin-bottom:16px;background:#14301f;color:var(--ok)}
-.msg.err{background:#3a1622;color:var(--bad)}
-ol{padding-left:20px}
+tr.idle td.who a{color:var(--dim);font-weight:500}
+.empty{padding:40px 0;color:var(--dim)}
+.card{border:2px solid var(--line);border-radius:12px;padding:24px;margin-bottom:20px;max-width:760px}
+.card h2{margin:0 0 8px;font-size:24px;font-weight:600;line-height:1.2}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px;max-width:760px}
+.choices .card{margin:0}
+.code{display:inline-block;font-family:ui-monospace,"SF Mono","Cascadia Mono","DejaVu Sans Mono",monospace;font-size:32px;font-weight:700;letter-spacing:.06em;background:var(--soft);border-left:6px solid var(--orange);padding:8px 20px;margin:4px 0 12px}
+.msg{border-radius:8px;padding:12px 16px;margin-bottom:20px;max-width:760px;background:var(--okbg);color:var(--ok)}
+.msg.err{background:var(--badbg);color:var(--bad)}
+ol{padding-left:22px}
+li{margin-bottom:6px}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}
-.note{color:var(--dim);font-size:14px}
+.note{color:var(--dim);font-size:15px}
+footer{background:var(--ink);color:#fff;margin-top:64px;padding:40px 0;font-size:15px}
+footer .wrap{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
+footer p{margin:0 0 4px}
+footer a{color:#fff}
+@media (max-width:640px){.bars{display:none}.x,td.who img{display:none}.top{padding-top:16px;padding-bottom:16px}.hero{padding:8px 0 24px}th,td{padding:10px 8px}.card{padding:18px}}
 `;
 
-export function layout(o: { base: string; title: string; school: string; signedIn: boolean; body: string }) {
-  return `<!doctype html><html lang="sk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(o.title)}</title><link rel="icon" href="data:,"><link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&display=swap" rel="stylesheet"><style>${CSS}</style></head>
-<body><div class="wrap"><header><div><h1><a href="${o.base}/" style="color:inherit;text-decoration:none">Rebríček TypeGG</a></h1><p>${esc(o.school)}</p></div>
-${o.signedIn ? `<a class="btn ghost" href="${o.base}/moj">Moja prezývka</a>` : `<a class="btn" href="${o.base}/pridat">Pridať svoju prezývku</a>`}
-</header>${o.body}</div></body></html>`;
+/** The year a class belongs to (I.–IV.) picks one of the four OATA colours; teachers stay black. */
+function classTag(cls: string) {
+  const year = ["I", "II", "III", "IV"].indexOf(cls.split(".")[0] ?? "") + 1;
+  return `<span class="cls${year ? ` y${year}` : ""}">${esc(cls)}</span>`;
 }
+
+export function layout(o: { base: string; title: string; school: string; schoolUrl: string; signedIn: boolean; body: string; hero?: string }) {
+  return `<!doctype html><html lang="sk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(o.title)} – ${esc(o.school)}</title><link rel="icon" href="${o.base}/s/oata-logo.png"><style>${CSS.replaceAll("%BASE%", o.base)}</style></head>
+<body><div class="wrap top"><a href="${esc(o.schoolUrl)}"><img src="${o.base}/s/oata-logo.png" alt="${esc(o.school)}" width="132" height="30"></a>
+${o.signedIn ? `<a class="btn ghost" href="${o.base}/moj">Moja prezývka</a>` : `<a class="btn add" href="${o.base}/pridat">Pridať svoju prezývku</a>`}</div>
+<main class="wrap">${o.hero ?? `<div class="hero"><div><p class="kicker"><a href="${o.base}/">Rebríček v písaní na klávesnici</a></p><h1>${esc(o.title)}</h1></div></div>`}${o.body}</main>
+<footer><div class="wrap"><div><p><b>${esc(o.school)}</b></p><p>Rebríček žiakov a učiteľov z <a href="https://sk.typegg.io">TypeGG</a></p></div>
+<div><p><a href="${esc(o.schoolUrl)}">${esc(o.schoolUrl.replace(/^https?:\/\//, ""))}</a></p><p><a href="https://github.com/Gooder24/skolsky-rebricek">Zdrojový kód</a></p></div></div></footer></body></html>`;
+}
+
+/** The board's own heading, with the colour bars of OATA beside it. */
+export const boardHero = `<div class="hero"><div><p class="kicker">Rebríček v písaní na klávesnici</p><h1>Kto píše najrýchlejšie?</h1>
+<p class="lead">Výsledky našich žiakov a učiteľov z TypeGG, v znakoch za minútu.</p></div><div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>`;
 
 export function boardPage(o: { base: string; rows: Row[]; classes: string[]; period: PeriodId; sort: SortId; cls: string; updated: number | null }) {
   const q = (p: Partial<{ period: string; sort: string; trieda: string }>) => {
@@ -66,31 +105,33 @@ export function boardPage(o: { base: string; rows: Row[]; classes: string[]; per
     return `${o.base}/?${s}`;
   };
   const tabs = (Object.keys(PERIODS) as PeriodId[]).map((p) => `<a href="${q({ period: p })}"${p === o.period ? ' aria-current="page"' : ""}>${PERIODS[p].label}</a>`).join("");
+  // On a phone only the column the board is sorted by stays beside the name and class; the others are marked x.
+  const x = (sort: SortId) => (sort === o.sort ? "" : " x");
   const option = (value: string, label: string, sel: string) => `<option value="${esc(value)}"${value === sel ? " selected" : ""}>${esc(label)}</option>`;
-  const rows = o.rows.map((r, i) => `<tr class="${i === 0 && r.races ? "top1" : ""}${r.races ? "" : " idle"}">
-<td class="rank">${r.races ? i + 1 : "–"}</td>
+  const rows = o.rows.map((r, i) => `<tr${r.races ? "" : ' class="idle"'}>
+<td class="rank num">${r.races ? i + 1 : "–"}</td>
 <td class="who"><span>${r.avatar ? `<img src="${esc(r.avatar)}" alt="" loading="lazy">` : `<img alt="">`}<a href="https://typegg.io/user/${encodeURIComponent(r.username)}" rel="noopener">${esc(r.username)}</a></span></td>
-<td>${esc(r.class)}</td>
-<td class="cpm">${r.races ? fmt(r.best) : "–"}</td><td>${r.races ? fmt(r.avg) : "–"}</td>
-<td>${r.races ? `${fmt(r.accuracy * 100, 1)} %` : "–"}</td><td>${fmt(r.races)}</td><td>${r.pp === null ? "–" : fmt(r.pp)}</td></tr>`).join("");
+<td>${classTag(r.class)}</td>
+<td class="cpm num${x("best")}">${r.races ? fmt(r.best) : "–"}</td><td class="num${x("avg")}">${r.races ? fmt(r.avg) : "–"}</td>
+<td class="num${x("accuracy")}">${r.races ? `${fmt(r.accuracy * 100, 1)} %` : "–"}</td><td class="num${x("races")}">${fmt(r.races)}</td><td class="num x">${r.pp === null ? "–" : fmt(r.pp)}</td></tr>`).join("");
   return `<form class="filters" method="get" action="${o.base}/">
 <div class="tabs" role="navigation" aria-label="Obdobie">${tabs}</div><input type="hidden" name="period" value="${o.period}">
 <label>Trieda<select name="trieda" onchange="this.form.submit()">${option("", "Všetky triedy", o.cls)}${o.classes.map((c) => option(c, c, o.cls)).join("")}</select></label>
 <label>Zoradiť podľa<select name="sort" onchange="this.form.submit()">${(Object.keys(SORTS) as SortId[]).map((s) => option(s, SORTS[s], o.sort)).join("")}</select></label>
 <noscript><button class="btn">Zobraziť</button></noscript></form>
-<div class="table">${o.rows.length ? `<table><thead><tr><th>#</th><th>Hráč</th><th>Trieda</th><th>Najlepšie CPM</th><th>Priemer CPM</th><th>Presnosť</th><th>Preteky</th><th>pp spolu</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="empty">Zatiaľ tu nikto nie je. Pridaj svoju prezývku ako prvý.</div>`}</div>
-<p class="note">CPM = znaky za minútu (WPM z TypeGG × 5). Údaje sa ťahajú z TypeGG každých pár minút${o.updated ? `, naposledy ${new Date(o.updated).toLocaleString("sk-SK", { timeZone: "Europe/Bratislava" })}` : ""}. Turnaje sa hrajú priamo na <a href="https://sk.typegg.io">sk.typegg.io</a>.</p>`;
+<div class="table">${o.rows.length ? `<table><thead><tr><th>#</th><th>Hráč</th><th>Trieda</th><th class="${x("best").trim()}">Najlepšie CPM</th><th class="${x("avg").trim()}">Priemer CPM</th><th class="${x("accuracy").trim()}">Presnosť</th><th class="${x("races").trim()}">Preteky</th><th class="x">pp spolu</th></tr></thead><tbody>${rows}</tbody></table>` : `<p class="empty">Zatiaľ tu nikto nie je. Pridaj svoju prezývku ako prvý.</p>`}</div>
+<p class="note">CPM sú znaky za minútu (WPM z TypeGG × 5). Údaje sa ťahajú z TypeGG každých pár minút${o.updated ? `, naposledy ${new Date(o.updated).toLocaleString("sk-SK", { timeZone: "Europe/Bratislava" })}` : ""}. Turnaje sa hrajú priamo na <a href="https://sk.typegg.io">sk.typegg.io</a>.</p>`;
 }
 
 /** How to prove one is from the school: the Microsoft account, or the code sent on EduPage. */
 export function addPage(o: { base: string; microsoft: boolean; edupage: boolean; recipient: string }) {
   const ms = o.microsoft
-    ? `<div class="card"><h2>Školským Microsoft účtom</h2><p class="note">Prihlásiš sa účtom meno.priezvisko@oata.onmicrosoft.com. Najrýchlejšie.</p><a class="btn" href="${o.base}/prihlasit">Prihlásiť sa</a></div>`
+    ? `<div class="card"><h2>Školským Microsoft účtom</h2><p class="note">Prihlásiš sa účtom meno.priezvisko@oata.onmicrosoft.com. Najrýchlejšie.</p><a class="btn add" href="${o.base}/prihlasit">Prihlásiť sa</a></div>`
     : "";
   const ep = o.edupage
-    ? `<div class="card"><h2>Správou na EduPage</h2><p class="note">Bez prihlasovania: kód, ktorý dostaneš, pošleš správou na EduPage používateľovi ${esc(o.recipient)}.</p><a class="btn${o.microsoft ? " ghost" : ""}" href="${o.base}/edupage">Overiť cez EduPage</a></div>`
+    ? `<div class="card"><h2>Správou na EduPage</h2><p class="note">Bez prihlasovania: kód, ktorý dostaneš, pošleš správou na EduPage používateľovi ${esc(o.recipient)}.</p><a class="btn${o.microsoft ? " ghost" : " add"}" href="${o.base}/edupage">Overiť cez EduPage</a></div>`
     : "";
-  return `${ms}${ep}${ms || ep ? "" : `<div class="card"><h2>Pridávanie prezývok je zatiaľ vypnuté.</h2></div>`}
+  return `${ms || ep ? `<div class="choices">${ms}${ep}</div>` : `<div class="card"><h2>Pridávanie prezývok je zatiaľ vypnuté.</h2></div>`}
 <p class="note">Potom si ešte overíš, že prezývka na TypeGG je tvoja. O tebe si nepamätáme meno ani e-mail.</p>`;
 }
 

@@ -56,16 +56,17 @@ Premenné prostredia (`src/config.ts`):
 
 | Premenná | Význam |
 |---|---|
-| `PUBLIC_URL` | verejná adresa, napr. `https://dvoriste.xyz/typegg` |
-| `BASE_PATH` | cesta, na ktorej stránka beží, napr. `/typegg` |
+| `PUBLIC_URL` | verejná adresa, napr. `https://dvoriste.xyz/typegg`, na subdoméne školy `https://rebricek.oata.sk` |
+| `BASE_PATH` | cesta, na ktorej stránka beží, napr. `/typegg`; na vlastnej (sub)doméne prázdna |
 | `SECRET` | kľúč na HMAC (`openssl rand -hex 32`) |
 | `MS_TENANT`, `MS_CLIENT_ID` | tenant školy a Application (client) ID registrácie |
 | `EDUPAGE_TOKEN`, `EDUPAGE_RECIPIENT` | spoločný token so `src/edupage-watch.ts` (prázdny vypne EduPage cestu) a komu žiaci píšu |
-| `SCHOOL_NAME`, `CLASSES` | názov školy a triedy na výber (oddelené čiarkou) |
+| `SCHOOL_NAME`, `SCHOOL_URL`, `CLASSES` | názov a stránka školy (logo a pätička na ňu odkazujú) a triedy na výber (oddelené čiarkou) |
 | `DB`, `PORT`, `HOST`, `REFRESH_MINUTES` | databáza, port, adresa, ako často ťahať TypeGG |
 
 `DEV_LOGIN=1` je len na skúšanie u seba; s `https://` v `PUBLIC_URL` server nenaštartuje.
 
 ## Licencia
 
-MIT
+Kód je pod MIT. Logo OATA (`public/oata-logo.png`) a farby stránky patria škole, nie sú pod MIT. Písmo Outfit
+(`public/outfit-*.woff2`) je pod SIL Open Font License, `public/OFL-Outfit.txt`.

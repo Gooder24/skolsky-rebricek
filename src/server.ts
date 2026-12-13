@@ -5,12 +5,21 @@ import { authorizeUrl, checkIdToken, edupageSubject, hmac, newNonce, seal, tenan
 import { board, PERIODS, refreshAll, refreshPlayer, SORTS, type PeriodId, type SortId } from "./board.ts";
 import { loadConfig, type Config } from "./config.ts";
 import { openDb, pendingOf, playerOf, unlink, type Db } from "./db.ts";
-import { addPage, boardPage, layout, messagePage, minePage } from "./pages.ts";
+import { readFileSync } from "node:fs";
+import { addPage, boardHero, boardPage, layout, messagePage, minePage } from "./pages.ts";
 import { fetchProfile, hasCode } from "./typegg.ts";
 
 const SESSION = "rb_s";
 const NONCE = "rb_n";
 const CODE_HOURS = 24;
+
+// The logo of OATA and the Outfit font (SIL OFL, public/OFL-Outfit.txt), served from here so the page loads nothing from elsewhere.
+const STATIC: Record<string, { type: string; body: Buffer }> = Object.fromEntries(
+  [["oata-logo.png", "image/png"], ["outfit-latin.woff2", "font/woff2"], ["outfit-latin-ext.woff2", "font/woff2"]].map(([name, type]) => [
+    name,
+    { type, body: readFileSync(new URL(`../public/${name}`, import.meta.url)) },
+  ]),
+);
 
 function cookies(req: IncomingMessage) {
   const out: Record<string, string> = {};
@@ -77,8 +86,8 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
     res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", "referrer-policy": "same-origin", ...headers });
     res.end(html);
   }
-  const page = (req: IncomingMessage, title: string, body: string) =>
-    layout({ base: cfg.base, title, school: cfg.schoolName, signedIn: !!subjectOf(req), body });
+  const page = (req: IncomingMessage, title: string, body: string, hero?: string) =>
+    layout({ base: cfg.base, title, school: cfg.schoolName, schoolUrl: cfg.schoolUrl, signedIn: !!subjectOf(req), body, hero });
   const go = (res: ServerResponse, path: string, headers: Record<string, string | string[]> = {}) => {
     res.writeHead(303, { location: `${cfg.base}${path}`, ...headers });
     res.end();
@@ -87,15 +96,21 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? "/", "http://x");
-    if (cfg.base && !url.pathname.startsWith(cfg.base)) return send(res, 404, "nenájdené");
+    if (cfg.base && url.pathname !== cfg.base && !url.pathname.startsWith(`${cfg.base}/`)) return send(res, 404, "nenájdené");
     const path = url.pathname.slice(cfg.base.length) || "/";
+
+    const file = req.method === "GET" && path.startsWith("/s/") ? STATIC[path.slice(3)] : undefined;
+    if (file) {
+      res.writeHead(200, { "content-type": file.type, "cache-control": "public, max-age=604800" });
+      return res.end(file.body);
+    }
 
     if (req.method === "GET" && path === "/") {
       const period = (url.searchParams.get("period") ?? "tyzden") as PeriodId;
       const sort = (url.searchParams.get("sort") ?? "best") as SortId;
       const cls = url.searchParams.get("trieda") ?? "";
       const o = { period: period in PERIODS ? period : "tyzden", sort: sort in SORTS ? sort : "best", cls: cfg.classes.includes(cls) ? cls : "" } as const;
-      return send(res, 200, page(req, "Rebríček TypeGG", boardPage({ base: cfg.base, rows: board(db, o), classes: cfg.classes, updated, ...o })));
+      return send(res, 200, page(req, "Rebríček v písaní", boardPage({ base: cfg.base, rows: board(db, o), classes: cfg.classes, updated, ...o }), boardHero));
     }
 
     if (req.method === "GET" && path === "/pridat") {

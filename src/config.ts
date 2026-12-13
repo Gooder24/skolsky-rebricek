@@ -21,6 +21,8 @@ export function loadConfig() {
     /** HMAC key for sessions and stored subjects; a fresh one logs everyone out but changes nothing else. */
     secret: env("SECRET", process.env.DEV_LOGIN ? randomBytes(32).toString("hex") : undefined),
     schoolName: env("SCHOOL_NAME", "Obchodná akadémia sv. Tomáša Akvinského"),
+    /** The school's own site, linked from the logo and the footer. */
+    schoolUrl: env("SCHOOL_URL", "https://oata.sk"),
     /** Microsoft Entra tenant of the school (its id) and the app registered in it. */
     tenant: env("MS_TENANT", "c6799d47-b413-4787-9d2d-c359406b2c53"),
     clientId: env("MS_CLIENT_ID", ""),
