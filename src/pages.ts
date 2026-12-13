@@ -75,7 +75,9 @@ footer{background:var(--ink);color:#fff;margin-top:64px;padding:40px 0;font-size
 footer .wrap{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap}
 footer p{margin:0 0 4px}
 footer a{color:#fff}
-@media (max-width:640px){.bars{display:none}.x,td.who img{display:none}td.who a{display:block;max-width:34vw;overflow:hidden;text-overflow:ellipsis}.top{padding-top:16px;padding-bottom:16px}.hero{padding:8px 0 24px}th,td{padding:10px 8px}.card{padding:18px}}
+@media (max-width:640px){.bars{display:none}.x,td.who img{display:none}
+table{table-layout:fixed}th{white-space:normal;vertical-align:bottom}th:nth-child(1){width:36px}th:nth-child(3){width:92px}th:nth-child(n+4){width:80px}
+td.who span{min-width:0}td.who a{min-width:0;overflow:hidden;text-overflow:ellipsis}.top{padding-top:16px;padding-bottom:16px}.hero{padding:8px 0 24px}th,td{padding:10px 6px}.card{padding:18px}}
 `;
 
 /** The year a class belongs to (I.–IV.) picks one of the four OATA colours; teachers stay black. */
