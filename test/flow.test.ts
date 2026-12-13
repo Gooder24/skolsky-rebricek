@@ -74,6 +74,7 @@ function browser() {
 test("a student links a name only after putting the code on it", async () => {
   const ana = browser();
   assert.match((await ana("/dev-login?as=ana")).html, /Pridaj svoju prezývku/);
+  assert.doesNotMatch((await ana("/")).html, /Nie si tu\?/);
   assert.match((await ana("/zacat", { prezyvka: "nikto", trieda: "III.A" })).html, /nie je hráč nikto/);
   const pending = (await ana("/zacat", { prezyvka: "rychlik", trieda: "III.A" })).html;
   const code = pending.match(/OATA-[A-Z0-9]{4}/)?.[0];
@@ -129,7 +130,8 @@ test("races fetched after an unlink are not stored", async () => {
 
 test("the EduPage way needs both the message and the code on the profile", async () => {
   const dana = browser();
-  assert.match((await dana("/pridat")).html, /Overiť cez EduPage/);
+  assert.match((await dana("/")).html, /Nie si tu\? Zaregistruj sa cez:<\/span><a class="btn add" href="[^"]*\/edupage">EduPage<\/a>/);
+  assert.match((await dana("/pridat")).html, /Zaregistrovať sa cez EduPage/);
   assert.match((await dana("/edupage")).html, /Pridaj svoju prezývku/);
   const html = (await dana("/zacat", { prezyvka: "edu_hrac", trieda: "III.B" })).html;
   const code = html.match(/OATA-[A-Z0-9]{4}/)?.[0]!;

@@ -24,6 +24,7 @@ main{flex:1}
 .kicker{margin:0;color:var(--pink);font-weight:500}
 h1{margin:4px 0 8px;font-size:clamp(36px,6vw,64px);line-height:1.02;font-weight:700;letter-spacing:-.01em}
 .hero p.lead{margin:0;max-width:560px;color:var(--dim)}
+.join{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin-top:20px;font-weight:600}
 .bars{display:grid;justify-items:end;gap:6px;flex:none}
 .bars i{display:block;height:22px}
 .bars i:nth-child(1){width:128px;background:var(--y1)}.bars i:nth-child(2){width:116px;background:var(--y2)}
@@ -90,15 +91,23 @@ export function layout(o: { base: string; title: string; school: string; schoolU
   return `<!doctype html><html lang="sk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(o.title)} – ${esc(o.school)}</title><link rel="icon" href="${o.base}/s/oata-logo.png"><style>${CSS.replaceAll("%BASE%", o.base)}</style></head>
 <body><div class="wrap top"><a href="${esc(o.schoolUrl)}"><img src="${o.base}/s/oata-logo.png" alt="${esc(o.school)}" width="132" height="30"></a>
-${o.signedIn ? `<a class="btn ghost" href="${o.base}/moj">Moja prezývka</a>` : `<a class="btn add" href="${o.base}/pridat">Pridať svoju prezývku</a>`}</div>
+${o.signedIn ? `<a class="btn ghost" href="${o.base}/moj">Moja prezývka</a>` : `<a class="btn add" href="${o.base}/pridat">Zaregistrovať sa</a>`}</div>
 <main class="wrap">${o.hero ?? `<div class="hero"><div><p class="kicker"><a href="${o.base}/">Rebríček v písaní na klávesnici</a></p><h1>${esc(o.title)}</h1></div></div>`}${o.body}</main>
 <footer><div class="wrap"><div><p><b>${esc(o.school)}</b></p><p>Rebríček žiakov a učiteľov z <a href="https://sk.typegg.io">TypeGG</a></p></div>
 <div><p><a href="${esc(o.schoolUrl)}">${esc(o.schoolUrl.replace(/^https?:\/\//, ""))}</a></p><p><a href="https://github.com/Gooder24/skolsky-rebricek">Zdrojový kód</a></p></div></div></footer></body></html>`;
 }
 
-/** The board's own heading, with the colour bars of OATA beside it. */
-export const boardHero = `<div class="hero"><div><p class="kicker">Rebríček v písaní na klávesnici</p><h1>Kto píše najrýchlejšie?</h1>
-<p class="lead">Výsledky našich žiakov a učiteľov z TypeGG, v znakoch za minútu.</p></div><div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>`;
+/** The ways to sign up, as buttons; Microsoft only once the app is registered in the school tenant. */
+function joinButtons(o: { base: string; microsoft: boolean; edupage: boolean }) {
+  return [o.edupage ? `<a class="btn add" href="${o.base}/edupage">EduPage</a>` : "", o.microsoft ? `<a class="btn add" href="${o.base}/prihlasit">Školský Microsoft účet</a>` : ""].join("");
+}
+
+/** The board's own heading, with the colour bars of OATA beside it and, for a visitor, the ways to sign up. */
+export function boardHero(o: { base: string; microsoft: boolean; edupage: boolean; signedIn: boolean }) {
+  const join = !o.signedIn && (o.microsoft || o.edupage) ? `<div class="join"><span>Nie si tu? Zaregistruj sa cez:</span>${joinButtons(o)}</div>` : "";
+  return `<div class="hero"><div><p class="kicker">Rebríček v písaní na klávesnici</p><h1>Kto píše najrýchlejšie?</h1>
+<p class="lead">Výsledky našich žiakov a učiteľov z TypeGG, v znakoch za minútu.</p>${join}</div><div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>`;
+}
 
 export function boardPage(o: { base: string; rows: Row[]; classes: string[]; period: PeriodId; sort: SortId; cls: string; updated: number | null }) {
   const q = (p: Partial<{ period: string; sort: string; trieda: string }>) => {
@@ -128,12 +137,12 @@ export function boardPage(o: { base: string; rows: Row[]; classes: string[]; per
 /** How to prove one is from the school: the Microsoft account, or the code sent on EduPage. */
 export function addPage(o: { base: string; microsoft: boolean; edupage: boolean; recipient: string }) {
   const ms = o.microsoft
-    ? `<div class="card"><h2>Školským Microsoft účtom</h2><p class="note">Prihlásiš sa účtom meno.priezvisko@oata.onmicrosoft.com. Najrýchlejšie.</p><a class="btn add" href="${o.base}/prihlasit">Prihlásiť sa</a></div>`
+    ? `<div class="card"><h2>Školský Microsoft účet</h2><p class="note">Prihlásiš sa účtom meno.priezvisko@oata.onmicrosoft.com. Najrýchlejšie.</p><a class="btn add" href="${o.base}/prihlasit">Prihlásiť sa</a></div>`
     : "";
   const ep = o.edupage
-    ? `<div class="card"><h2>Správou na EduPage</h2><p class="note">Bez prihlasovania: kód, ktorý dostaneš, pošleš správou na EduPage používateľovi ${esc(o.recipient)}.</p><a class="btn${o.microsoft ? " ghost" : " add"}" href="${o.base}/edupage">Overiť cez EduPage</a></div>`
+    ? `<div class="card"><h2>EduPage</h2><p class="note">Bez prihlasovania: kód, ktorý dostaneš, pošleš správou na EduPage používateľovi ${esc(o.recipient)}.</p><a class="btn${o.microsoft ? " ghost" : " add"}" href="${o.base}/edupage">Zaregistrovať sa cez EduPage</a></div>`
     : "";
-  return `${ms || ep ? `<div class="choices">${ms}${ep}</div>` : `<div class="card"><h2>Pridávanie prezývok je zatiaľ vypnuté.</h2></div>`}
+  return `${ms || ep ? `<div class="choices">${ms}${ep}</div>` : `<div class="card"><h2>Registrácia je zatiaľ vypnutá.</h2></div>`}
 <p class="note">Potom si ešte overíš, že prezývka na TypeGG je tvoja. O tebe si nepamätáme meno ani e-mail.</p>`;
 }
 

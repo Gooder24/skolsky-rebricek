@@ -110,12 +110,12 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
       const sort = (url.searchParams.get("sort") ?? "best") as SortId;
       const cls = url.searchParams.get("trieda") ?? "";
       const o = { period: period in PERIODS ? period : "tyzden", sort: sort in SORTS ? sort : "best", cls: cfg.classes.includes(cls) ? cls : "" } as const;
-      return send(res, 200, page(req, "Rebríček v písaní", boardPage({ base: cfg.base, rows: board(db, o), classes: cfg.classes, updated, ...o }), boardHero));
+      return send(res, 200, page(req, "Rebríček v písaní", boardPage({ base: cfg.base, rows: board(db, o), classes: cfg.classes, updated, ...o }), boardHero({ base: cfg.base, microsoft: !!cfg.clientId, edupage: !!cfg.edupageToken, signedIn: !!subjectOf(req) })));
     }
 
     if (req.method === "GET" && path === "/pridat") {
       if (subjectOf(req)) return go(res, "/moj");
-      return send(res, 200, page(req, "Pridať prezývku", addPage({ base: cfg.base, microsoft: !!cfg.clientId, edupage: !!cfg.edupageToken, recipient: cfg.edupageRecipient })));
+      return send(res, 200, page(req, "Nie si tu? Zaregistruj sa cez:", addPage({ base: cfg.base, microsoft: !!cfg.clientId, edupage: !!cfg.edupageToken, recipient: cfg.edupageRecipient })));
     }
 
     if (req.method === "GET" && path === "/edupage") {
