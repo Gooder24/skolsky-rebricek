@@ -1,7 +1,8 @@
 # Školský rebríček TypeGG
 
-Rebríček hráčov [TypeGG](https://typegg.io) z jednej školy. Žiak sa prihlási školským Microsoft účtom, zadá svoju
-prezývku z TypeGG a overí ju kódom, ktorý si na chvíľu dá do Display name alebo do poľa Keyboard na svojom profile.
+Rebríček hráčov [TypeGG](https://typegg.io) z jednej školy. Žiak dokáže, že je zo školy (školským Microsoft účtom,
+alebo ako záloha správou na EduPage), zadá svoju prezývku z TypeGG a overí ju kódom, ktorý si na chvíľu dá do Display
+name alebo do poľa Keyboard na svojom profile.
 Rebríček potom ukazuje jeho CPM (WPM z TypeGG × 5), presnosť, počet pretekov a pp za týždeň, 30 dní alebo celkovo,
 s filtrom podľa triedy. Turnaje sa hrajú priamo na TypeGG; táto stránka len ukazuje výsledky.
 
@@ -12,6 +13,21 @@ Beží na https://dvoriste.xyz/typegg pre Obchodnú akadémiu sv. Tomáša Akvin
 - Z prihlásenia len HMAC z `sub`, ktorý Microsoft dáva tejto appke (iný pre každú appku). Žiadne meno, e-mail ani heslo.
 - Prezývku a ID hráča na TypeGG, triedu, ktorú si žiak vybral, a jeho preteky z verejného API TypeGG.
 - Odpojenie prezývky zmaže hráča aj jeho preteky.
+
+## Záloha: kód správou na EduPage
+
+Kto sa nevie prihlásiť Microsoftom, zvolí „Overiť cez EduPage“: ten istý kód dá na profil TypeGG a pošle ho správou
+na EduPage používateľovi z `EDUPAGE_RECIPIENT`. `src/edupage-watch.ts` beží každú minútu na stroji, ktorý jeho
+EduPage číta (tu asus cez [Weft](https://github.com/Gooder24/weft), príkaz `weft --json read EduPage`), nájde kódy
+v správach od iných ľudí za posledný deň a pošle stránke na `POST /api/edupage` len kód a meno odosielateľa
+(s `Authorization: Bearer $EDUPAGE_TOKEN`). Stránka si z mena nechá len HMAC; po Overiť je žiak prihlásený ako ten
+odosielateľ a prezývku si spravuje rovnako ako po Microsofte.
+
+## Správa
+
+Na stroji so stránkou a jej prostredím: `node src/admin.ts pripoj <prezývka> <trieda> <meno>` zapíše prezývku bez
+krokov s kódom (napr. vlastníkovi stránky, ktorý si EduPage správu poslať nevie), `node src/admin.ts vstup <meno>`
+vypíše odkaz na prihlásenie platný hodinu, `node src/admin.ts zoznam` vypíše hráčov.
 
 ## Prihlásenie bez tajomstva
 
@@ -44,6 +60,7 @@ Premenné prostredia (`src/config.ts`):
 | `BASE_PATH` | cesta, na ktorej stránka beží, napr. `/typegg` |
 | `SECRET` | kľúč na HMAC (`openssl rand -hex 32`) |
 | `MS_TENANT`, `MS_CLIENT_ID` | tenant školy a Application (client) ID registrácie |
+| `EDUPAGE_TOKEN`, `EDUPAGE_RECIPIENT` | spoločný token so `src/edupage-watch.ts` (prázdny vypne EduPage cestu) a komu žiaci píšu |
 | `SCHOOL_NAME`, `CLASSES` | názov školy a triedy na výber (oddelené čiarkou) |
 | `DB`, `PORT`, `HOST`, `REFRESH_MINUTES` | databáza, port, adresa, ako často ťahať TypeGG |
 

@@ -1,11 +1,11 @@
 // HTTP server: the board for everyone, sign-in with the school's Microsoft account, and linking a TypeGG name.
 import { randomInt } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { authorizeUrl, checkIdToken, hmac, newNonce, seal, tenantKeys, unseal, type KeySource } from "./auth.ts";
+import { authorizeUrl, checkIdToken, edupageSubject, hmac, newNonce, seal, tenantKeys, unseal, type KeySource } from "./auth.ts";
 import { board, PERIODS, refreshAll, refreshPlayer, SORTS, type PeriodId, type SortId } from "./board.ts";
 import { loadConfig, type Config } from "./config.ts";
 import { openDb, pendingOf, playerOf, unlink, type Db } from "./db.ts";
-import { boardPage, layout, messagePage, minePage } from "./pages.ts";
+import { addPage, boardPage, layout, messagePage, minePage } from "./pages.ts";
 import { fetchProfile, hasCode } from "./typegg.ts";
 
 const SESSION = "rb_s";
@@ -21,14 +21,15 @@ function cookies(req: IncomingMessage) {
   return out;
 }
 
-async function form(req: IncomingMessage) {
+async function readBody(req: IncomingMessage) {
   let body = "";
   for await (const chunk of req) {
     body += chunk;
     if (body.length > 65_536) throw new Error("too large");
   }
-  return new URLSearchParams(body);
+  return body;
 }
+const form = async (req: IncomingMessage) => new URLSearchParams(await readBody(req));
 
 /** A readable code without 0/O and 1/I, e.g. OATA-7KXP. */
 function newCode() {
@@ -42,16 +43,35 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
   const cookie = (name: string, value: string, maxAge: number, sameSite = "Lax") =>
     `${name}=${encodeURIComponent(value)}; Path=${cookiePath}; Max-Age=${maxAge}; HttpOnly; SameSite=${sameSite}${secure || sameSite === "None" ? "; Secure" : ""}`;
   let updated: number | null = null;
+  /** A code no other waiting name has, so an EduPage message points at exactly one. */
+  const uniqueCode = () => {
+    for (;;) {
+      const code = newCode();
+      if (!db.prepare("SELECT 1 FROM pending WHERE code = ?").get(code)) return code;
+    }
+  };
 
   const refresh = async () => {
     await refreshAll(db, cfg.typegg);
     updated = Date.now();
   };
 
+  // The session is a proven school account ({s}) or, on the EduPage way before its message came, a claim ({c}).
+  function sessionOf(req: IncomingMessage) {
+    return unseal(cfg.secret, cookies(req)[SESSION]);
+  }
   function subjectOf(req: IncomingMessage) {
-    const s = unseal(cfg.secret, cookies(req)[SESSION]);
+    const s = sessionOf(req);
     return typeof s?.s === "string" ? s.s : null;
   }
+  /** Who owns a pending name: the school subject, or `claim:<id>` on the EduPage way. */
+  function actorOf(req: IncomingMessage) {
+    const s = sessionOf(req);
+    if (typeof s?.s === "string") return { id: s.s, claim: false };
+    if (typeof s?.c === "string") return { id: `claim:${s.c}`, claim: true };
+    return null;
+  }
+  const sessionCookie = (subject: string) => cookie(SESSION, seal(cfg.secret, { s: subject }, 30 * 86_400), 30 * 86_400);
 
   function send(res: ServerResponse, status: number, html: string, headers: Record<string, string | string[]> = {}) {
     res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", "referrer-policy": "same-origin", ...headers });
@@ -78,6 +98,42 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
       return send(res, 200, page(req, "Rebríček TypeGG", boardPage({ base: cfg.base, rows: board(db, o), classes: cfg.classes, updated, ...o })));
     }
 
+    if (req.method === "GET" && path === "/pridat") {
+      if (subjectOf(req)) return go(res, "/moj");
+      return send(res, 200, page(req, "Pridať prezývku", addPage({ base: cfg.base, microsoft: !!cfg.clientId, edupage: !!cfg.edupageToken, recipient: cfg.edupageRecipient })));
+    }
+
+    if (req.method === "GET" && path === "/edupage") {
+      if (!cfg.edupageToken) return go(res, "/pridat");
+      if (actorOf(req)) return go(res, "/moj");
+      return go(res, "/moj", { "set-cookie": cookie(SESSION, seal(cfg.secret, { c: newNonce() }, 2 * 86_400), 2 * 86_400) });
+    }
+
+    // A sign-in link made with `node src/admin.ts vstup`, for someone who cannot use either way (Karchi himself).
+    if (req.method === "GET" && path === "/vstup") {
+      const t = unseal(cfg.secret, url.searchParams.get("t") ?? "");
+      if (t?.purpose !== "vstup" || typeof t.s !== "string") return send(res, 403, page(req, "Prihlásenie", messagePage("Odkaz na prihlásenie neplatí alebo vypršal.", cfg.base)));
+      return go(res, "/moj", { "set-cookie": sessionCookie(t.s) });
+    }
+
+    // The EduPage watcher on asus reports a code it found in a message: the code and who sent it, nothing else.
+    if (req.method === "POST" && path === "/api/edupage") {
+      const auth = req.headers.authorization ?? "";
+      if (!cfg.edupageToken || auth !== `Bearer ${cfg.edupageToken}`) return send(res, 403, "zlý token");
+      let msg: { code?: unknown; sender?: unknown };
+      try {
+        msg = JSON.parse(await readBody(req)) as typeof msg;
+      } catch {
+        return send(res, 400, "zlý JSON");
+      }
+      if (typeof msg.code !== "string" || typeof msg.sender !== "string" || !msg.sender.trim()) return send(res, 400, "chýba kód alebo odosielateľ");
+      // Only a name started on the EduPage way takes it, and only within the code's 24 hours.
+      const r = db.prepare("UPDATE pending SET school = ? WHERE code = ? AND subject LIKE 'claim:%' AND created > ?")
+        .run(edupageSubject(cfg.secret, msg.sender), msg.code.toUpperCase(), Date.now() - CODE_HOURS * 3_600_000);
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ matched: r.changes > 0 }));
+    }
+
     if (req.method === "GET" && path === "/prihlasit") {
       if (!cfg.clientId) return send(res, 503, page(req, "Prihlásenie", messagePage("Prihlásenie ešte nie je zapnuté.", cfg.base)));
       const nonce = newNonce();
@@ -96,7 +152,7 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
       if (!state || !nonce || state.n !== nonce) return send(res, 400, page(req, "Prihlásenie", messagePage("Prihlásenie vypršalo, skús to znova.", cfg.base)));
       const r = await checkIdToken(f.get("id_token") ?? "", { loginBase: cfg.loginBase, tenant: cfg.tenant, clientId: cfg.clientId, nonce, keys });
       if ("error" in r) return send(res, 403, page(req, "Prihlásenie", messagePage(`Prihlásiť sa dá len školským účtom (${r.error}).`, cfg.base)));
-      return go(res, "/moj", { "set-cookie": [cookie(SESSION, seal(cfg.secret, { s: hmac(cfg.secret, `sub:${r.sub}`) }, 30 * 86_400), 30 * 86_400), cookie(NONCE, "", 0, "None")] });
+      return go(res, "/moj", { "set-cookie": [sessionCookie(hmac(cfg.secret, `sub:${r.sub}`)), cookie(NONCE, "", 0, "None")] });
     }
 
     if (req.method === "GET" && path === "/dev-login" && cfg.devLogin) {
@@ -104,10 +160,12 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
       return go(res, "/moj", { "set-cookie": cookie(SESSION, seal(cfg.secret, { s: hmac(cfg.secret, `dev:${as}`) }, 86_400), 86_400) });
     }
 
-    const subject = subjectOf(req);
+    const actor = actorOf(req);
+    const subject = actor && !actor.claim ? actor.id : null;
     if (path === "/moj" && req.method === "GET") {
-      if (!subject) return go(res, "/prihlasit");
-      return send(res, 200, page(req, "Moja prezývka", minePage({ base: cfg.base, classes: cfg.classes, player: playerOf(db, subject), pending: pendingOf(db, subject), msg: url.searchParams.get("msg") ?? undefined, err: url.searchParams.get("err") ?? undefined })));
+      if (!actor) return go(res, "/pridat");
+      const q = { msg: url.searchParams.get("msg") ?? undefined, err: url.searchParams.get("err") ?? undefined };
+      return send(res, 200, page(req, "Moja prezývka", minePage({ base: cfg.base, classes: cfg.classes, player: subject ? playerOf(db, subject) : undefined, pending: pendingOf(db, actor.id), viaEdupage: actor.claim, recipient: cfg.edupageRecipient, ...q })));
     }
 
     if (req.method !== "POST") return send(res, 404, page(req, "Nenájdené", messagePage("Táto stránka neexistuje.", cfg.base)));
@@ -115,7 +173,7 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
     const origin = req.headers.origin;
     if (origin && origin !== new URL(cfg.publicUrl).origin) return send(res, 403, "zlý pôvod");
     if (path === "/odhlasit") return go(res, "/", { "set-cookie": cookie(SESSION, "", 0) });
-    if (!subject) return go(res, "/prihlasit");
+    if (!actor) return go(res, "/pridat");
     const f = await form(req);
 
     if (path === "/zacat") {
@@ -127,35 +185,42 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
       if (profile === undefined) return mine(res, { err: "TypeGG teraz neodpovedá, skús to o chvíľu." });
       if (!profile) return mine(res, { err: `Na TypeGG nie je hráč ${name}.` });
       const owner = db.prepare("SELECT subject FROM players WHERE user_id = ?").get(profile.userId) as { subject: string } | undefined;
-      if (owner && owner.subject !== subject) return mine(res, { err: `${profile.username} už má overenú niekto iný.` });
-      db.prepare("INSERT OR REPLACE INTO pending (subject, username, class, code, created) VALUES (?, ?, ?, ?, ?)").run(subject, profile.username, cls, newCode(), Date.now());
+      // On the EduPage way the owner is known only after the message, so that check waits for Overiť.
+      if (owner && !actor.claim && owner.subject !== subject) return mine(res, { err: `${profile.username} už má overenú niekto iný.` });
+      db.prepare("INSERT OR REPLACE INTO pending (subject, username, class, code, created) VALUES (?, ?, ?, ?, ?)").run(actor.id, profile.username, cls, uniqueCode(), Date.now());
       return go(res, "/moj");
     }
 
     if (path === "/overit") {
-      const p = pendingOf(db, subject);
+      const p = pendingOf(db, actor.id);
       if (!p) return go(res, "/moj");
       if (Date.now() - p.created > CODE_HOURS * 3_600_000) {
-        db.prepare("DELETE FROM pending WHERE subject = ?").run(subject);
+        db.prepare("DELETE FROM pending WHERE subject = ?").run(actor.id);
         return mine(res, { err: "Kód vypršal, začni odznova." });
       }
+      if (actor.claim && !p.school) return mine(res, { err: `EduPage správa s kódom ${p.code} zatiaľ neprišla. Pošli ju používateľovi ${cfg.edupageRecipient} a o minútu skús znova.` });
+      // The school account the name will belong to: the signed-in one, or the EduPage sender of the code.
+      const ownerSubject = actor.claim ? p.school! : actor.id;
       const profile = await fetchProfile(cfg.typegg, p.username).catch(() => undefined);
       if (profile === undefined) return mine(res, { err: "TypeGG teraz neodpovedá, skús to o chvíľu." });
       if (!profile || !hasCode(profile, p.code)) return mine(res, { err: `Kód ${p.code} na profile ${p.username} zatiaľ nevidíme. Ulož ho do Display name a skús znova.` });
       const owner = db.prepare("SELECT subject FROM players WHERE user_id = ?").get(profile.userId) as { subject: string } | undefined;
-      if (owner && owner.subject !== subject) return mine(res, { err: `${profile.username} už má overenú niekto iný.` });
+      if (owner && owner.subject !== ownerSubject) return mine(res, { err: `${profile.username} už má overenú niekto iný.` });
       // One school account has one name: linking a new one replaces the old one.
-      unlink(db, subject);
-      db.prepare("INSERT INTO players (subject, user_id, username, class, verified_at) VALUES (?, ?, ?, ?, ?)").run(subject, profile.userId, profile.username, p.class, Date.now());
-      const player = playerOf(db, subject);
+      unlink(db, ownerSubject);
+      db.prepare("DELETE FROM pending WHERE subject = ?").run(actor.id);
+      db.prepare("INSERT INTO players (subject, user_id, username, class, verified_at) VALUES (?, ?, ?, ?, ?)").run(ownerSubject, profile.userId, profile.username, p.class, Date.now());
+      const player = playerOf(db, ownerSubject);
       if (player) refreshPlayer(db, cfg.typegg, player).catch((e: Error) => console.error(`first refresh: ${e.message}`));
-      return mine(res, { msg: `Hotovo, ${profile.username} je v rebríčku. Výsledky sa doplnia o pár minút.` });
+      const done = `/moj?${new URLSearchParams({ msg: `Hotovo, ${profile.username} je v rebríčku. Výsledky sa doplnia o pár minút.` })}`;
+      return go(res, done, actor.claim ? { "set-cookie": sessionCookie(ownerSubject) } : {});
     }
 
     if (path === "/zrusit") {
-      db.prepare("DELETE FROM pending WHERE subject = ?").run(subject);
+      db.prepare("DELETE FROM pending WHERE subject = ?").run(actor.id);
       return go(res, "/moj");
     }
+    if (!subject) return go(res, "/moj");
     if (path === "/trieda") {
       const cls = f.get("trieda") ?? "";
       if (!cfg.classes.includes(cls)) return mine(res, { err: "Vyber triedu zo zoznamu." });

@@ -13,6 +13,7 @@ const DAY = 86_400_000;
 const profiles = new Map<string, Profile>([
   ["u1", { userId: "u1", username: "Rychlik", displayName: "", stats: { totalPp: 1200 } }],
   ["u2", { userId: "u2", username: "pomaly", displayName: "", stats: { totalPp: 300 } }],
+  ["u3", { userId: "u3", username: "edu_hrac", displayName: "", stats: { totalPp: 10 } }],
 ]);
 const races = new Map<string, Race[]>([
   ["u1", [
@@ -41,7 +42,7 @@ const db = openDb(":memory:");
 
 before(async () => {
   await new Promise<void>((r) => fake.listen(0, "127.0.0.1", r));
-  Object.assign(process.env, { DEV_LOGIN: "1", BASE_PATH: "/typegg", TYPEGG_API: `http://127.0.0.1:${(fake.address() as AddressInfo).port}`, CLASSES: "III.A,III.B" });
+  Object.assign(process.env, { DEV_LOGIN: "1", BASE_PATH: "/typegg", TYPEGG_API: `http://127.0.0.1:${(fake.address() as AddressInfo).port}`, CLASSES: "III.A,III.B", EDUPAGE_TOKEN: "tok", EDUPAGE_RECIPIENT: "Karol Ľupták (III.A)" });
   const cfg = loadConfig();
   app = makeApp(cfg, db, async () => undefined);
   await new Promise<void>((r) => app.server.listen(0, "127.0.0.1", r));
@@ -124,6 +125,39 @@ test("races fetched after an unlink are not stored", async () => {
   await cara("/odpojit", {});
   await refreshPlayer(db, process.env.TYPEGG_API!, player);
   assert.equal((db.prepare("SELECT COUNT(*) AS n FROM races WHERE user_id = 'u1'").get() as { n: number }).n, 0);
+});
+
+test("the EduPage way needs both the message and the code on the profile", async () => {
+  const dana = browser();
+  assert.match((await dana("/pridat")).html, /Overiť cez EduPage/);
+  assert.match((await dana("/edupage")).html, /Pridaj svoju prezývku/);
+  const html = (await dana("/zacat", { prezyvka: "edu_hrac", trieda: "III.B" })).html;
+  const code = html.match(/OATA-[A-Z0-9]{4}/)?.[0]!;
+  assert.match(html, /Karol Ľupták \(III\.A\)/);
+  assert.match((await dana("/overit", {})).html, /EduPage správa s kódom OATA-.{4} zatiaľ neprišla/);
+
+  const report = (token: string, body: unknown) =>
+    fetch(`${base}/api/edupage`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  assert.equal((await report("zly", { code, sender: "Dana Nová" })).status, 403);
+  assert.deepEqual(await (await report("tok", { code: "OATA-ZZZZ", sender: "Dana Nová" })).json(), { matched: false });
+  assert.deepEqual(await (await report("tok", { code: code.toLowerCase(), sender: "Dana Nová" })).json(), { matched: true });
+  assert.match((await dana("/moj")).html, /EduPage správa s kódom prišla/);
+
+  assert.match((await dana("/overit", {})).html, /zatiaľ nevidíme/);
+  profiles.get("u3")!.displayName = code;
+  const done = (await dana("/overit", {})).html;
+  assert.match(done, /edu_hrac je v rebríčku/);
+  assert.match(done, /Zmeniť triedu/, "signed in as the EduPage sender afterwards");
+  assert.match((await dana("/")).html, /Moja prezývka/);
+});
+
+test("a code reported for a Microsoft-signed name does nothing", async () => {
+  const eva = browser();
+  await eva("/dev-login?as=eva");
+  const code = (await eva("/zacat", { prezyvka: "Rychlik", trieda: "III.A" })).html.match(/OATA-[A-Z0-9]{4}/)?.[0];
+  assert.ok(code, "eva got a code");
+  const res = await fetch(`${base}/api/edupage`, { method: "POST", headers: { authorization: "Bearer tok" }, body: JSON.stringify({ code, sender: "Niekto" }) });
+  assert.deepEqual(await res.json(), { matched: false });
 });
 
 test("a form from another site is refused", async () => {

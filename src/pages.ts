@@ -55,7 +55,7 @@ export function layout(o: { base: string; title: string; school: string; signedI
 <title>${esc(o.title)}</title><link rel="icon" href="data:,"><link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&display=swap" rel="stylesheet"><style>${CSS}</style></head>
 <body><div class="wrap"><header><div><h1><a href="${o.base}/" style="color:inherit;text-decoration:none">Rebríček TypeGG</a></h1><p>${esc(o.school)}</p></div>
-${o.signedIn ? `<a class="btn ghost" href="${o.base}/moj">Moja prezývka</a>` : `<a class="btn" href="${o.base}/prihlasit">Pridať svoju prezývku</a>`}
+${o.signedIn ? `<a class="btn ghost" href="${o.base}/moj">Moja prezývka</a>` : `<a class="btn" href="${o.base}/pridat">Pridať svoju prezývku</a>`}
 </header>${o.body}</div></body></html>`;
 }
 
@@ -82,7 +82,19 @@ export function boardPage(o: { base: string; rows: Row[]; classes: string[]; per
 <p class="note">CPM = znaky za minútu (WPM z TypeGG × 5). Údaje sa ťahajú z TypeGG každých pár minút${o.updated ? `, naposledy ${new Date(o.updated).toLocaleString("sk-SK", { timeZone: "Europe/Bratislava" })}` : ""}. Turnaje sa hrajú priamo na <a href="https://sk.typegg.io">sk.typegg.io</a>.</p>`;
 }
 
-export function minePage(o: { base: string; classes: string[]; player?: Player; pending?: Pending; msg?: string; err?: string }) {
+/** How to prove one is from the school: the Microsoft account, or the code sent on EduPage. */
+export function addPage(o: { base: string; microsoft: boolean; edupage: boolean; recipient: string }) {
+  const ms = o.microsoft
+    ? `<div class="card"><h2>Školským Microsoft účtom</h2><p class="note">Prihlásiš sa účtom meno.priezvisko@oata.onmicrosoft.com. Najrýchlejšie.</p><a class="btn" href="${o.base}/prihlasit">Prihlásiť sa</a></div>`
+    : "";
+  const ep = o.edupage
+    ? `<div class="card"><h2>Správou na EduPage</h2><p class="note">Bez prihlasovania: kód, ktorý dostaneš, pošleš správou na EduPage používateľovi ${esc(o.recipient)}.</p><a class="btn${o.microsoft ? " ghost" : ""}" href="${o.base}/edupage">Overiť cez EduPage</a></div>`
+    : "";
+  return `${ms}${ep}${ms || ep ? "" : `<div class="card"><h2>Pridávanie prezývok je zatiaľ vypnuté.</h2></div>`}
+<p class="note">Potom si ešte overíš, že prezývka na TypeGG je tvoja. O tebe si nepamätáme meno ani e-mail.</p>`;
+}
+
+export function minePage(o: { base: string; classes: string[]; player?: Player; pending?: Pending; viaEdupage?: boolean; recipient?: string; msg?: string; err?: string }) {
   const msg = o.err ? `<div class="msg err">${esc(o.err)}</div>` : o.msg ? `<div class="msg">${esc(o.msg)}</div>` : "";
   const classSelect = (sel: string) => `<label>Trieda<select name="trieda" required>${o.classes.map((c) => `<option${c === sel ? " selected" : ""}>${esc(c)}</option>`).join("")}</select></label>`;
   const out = `<form method="post" action="${o.base}/odhlasit"><button class="btn ghost">Odhlásiť sa</button></form>`;
@@ -97,14 +109,17 @@ export function minePage(o: { base: string; classes: string[]; player?: Player; 
     return `${msg}<div class="card"><h2>Over, že ${esc(o.pending.username)} je tvoj účet</h2>
 <ol><li>Prihlás sa na TypeGG, otvor <a href="https://typegg.io/user/${encodeURIComponent(o.pending.username)}">svoj profil</a> a pri jeho úprave daj tento kód do <b>Display name</b> alebo do poľa <b>Keyboard</b> (môžeš ho pridať k tomu, čo tam už máš):</li></ol>
 <div class="code">${esc(o.pending.code)}</div>
-<ol start="2"><li>Ulož profil a stlač Overiť. Potom si kód môžeš zmazať.</li></ol>
+${o.viaEdupage ? `<ol start="2"><li>Ten istý kód pošli správou na EduPage používateľovi <b>${esc(o.recipient ?? "")}</b>. Do správy stačí napísať len kód.</li>
+<li>Ulož profil na TypeGG a stlač Overiť. Potom si kód môžeš z profilu zmazať.</li></ol>
+<p class="note">${o.pending.school ? "✓ EduPage správa s kódom prišla." : "EduPage správa s kódom zatiaľ neprišla (kontrolujeme ich každú minútu)."}</p>`
+  : `<ol start="2"><li>Ulož profil a stlač Overiť. Potom si kód môžeš zmazať.</li></ol>`}
 <form class="row" method="post" action="${o.base}/overit"><button class="btn">Overiť</button></form>
 <p class="note">Kód platí 24 hodín. Pomýlil si sa v prezývke?</p><form method="post" action="${o.base}/zrusit"><button class="btn ghost">Začať odznova</button></form></div>${out}`;
   }
   return `${msg}<div class="card"><h2>Pridaj svoju prezývku z TypeGG</h2>
 <p class="note">Nový aj starý účet na TypeGG. Ešte ho nemáš? Založ si ho na <a href="https://sk.typegg.io">sk.typegg.io</a> súkromným účtom.</p>
 <form class="row" method="post" action="${o.base}/zacat"><label>Prezývka na TypeGG<input name="prezyvka" required maxlength="40" autocomplete="off"></label>${classSelect(o.classes[0] ?? "")}<button class="btn">Pokračovať</button></form></div>
-<p class="note">O tebe si nepamätáme meno ani e-mail, len to, že si sa prihlásil školským účtom, a k tomu prezývku a triedu.</p>${out}`;
+<p class="note">O tebe si nepamätáme meno ani e-mail, len odtlačok školského účtu${o.viaEdupage ? " alebo EduPage odosielateľa" : ""}, k tomu prezývku a triedu.</p>${out}`;
 }
 
 export function messagePage(text: string, base: string) {

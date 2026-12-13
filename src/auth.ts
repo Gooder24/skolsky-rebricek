@@ -9,6 +9,11 @@ export function hmac(secret: string, value: string) {
   return createHmac("sha256", secret).update(value).digest("base64url");
 }
 
+/** The stored subject of an EduPage sender: case and spacing of the name do not matter. */
+export function edupageSubject(secret: string, sender: string) {
+  return hmac(secret, `edupage:${sender.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase()}`);
+}
+
 function sameText(a: string, b: string) {
   const x = Buffer.from(a), y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);

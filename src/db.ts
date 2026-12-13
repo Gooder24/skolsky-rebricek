@@ -37,11 +37,14 @@ export function openDb(path: string) {
     );
     CREATE INDEX IF NOT EXISTS races_user_ts ON races (user_id, ts);
   `);
+  // school: for a name started without signing in, the HMAC of the EduPage sender who sent its code.
+  const cols = db.prepare("PRAGMA table_info(pending)").all() as { name: string }[];
+  if (!cols.some((c) => c.name === "school")) db.exec("ALTER TABLE pending ADD COLUMN school TEXT");
   return db;
 }
 
 export type Player = { subject: string; user_id: string; username: string; class: string; verified_at: number; profile: string | null; profile_at: number | null };
-export type Pending = { subject: string; username: string; class: string; code: string; created: number };
+export type Pending = { subject: string; username: string; class: string; code: string; created: number; school: string | null };
 
 export function playerOf(db: Db, subject: string) {
   return db.prepare("SELECT * FROM players WHERE subject = ?").get(subject) as Player | undefined;

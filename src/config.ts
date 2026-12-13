@@ -28,6 +28,10 @@ export function loadConfig() {
     typegg: env("TYPEGG_API", "https://api.typegg.io"),
     /** Classes a student can pick, comma separated. */
     classes: env("CLASSES", "I.A,I.B,II.A,II.B,III.A,III.B,IV.A,IV.B,Učitelia").split(",").map((c) => c.trim()).filter(Boolean),
+    /** Shared with the EduPage watcher on asus; empty turns the EduPage way off. */
+    edupageToken: env("EDUPAGE_TOKEN", ""),
+    /** Whom students send their code to on EduPage. */
+    edupageRecipient: env("EDUPAGE_RECIPIENT", "Karol Ľupták (III.A)"),
     refreshMinutes: Number(env("REFRESH_MINUTES", "15")),
     /** Local testing only: /dev-login?as=NAME signs in without Microsoft. Never set on a public server. */
     devLogin: process.env.DEV_LOGIN === "1",
