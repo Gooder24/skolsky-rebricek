@@ -10,6 +10,8 @@ export function openDb(path: string) {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec("PRAGMA journal_mode = WAL");
+  // What an unlink deletes is overwritten, so no copy of the file (the nightly backup) still holds it.
+  db.exec("PRAGMA secure_delete = ON");
   db.exec(`
     CREATE TABLE IF NOT EXISTS players (
       subject TEXT PRIMARY KEY,
@@ -102,6 +104,11 @@ export function linkPlayer(db: Db, p: { subject: string; userId: string; usernam
     db.prepare("INSERT INTO players (subject, user_id, username, class, verified_at, via) VALUES (?, ?, ?, ?, ?, ?)").run(p.subject, p.userId, p.username, p.cls, Date.now(), p.via);
   }
   return playerOf(db, p.subject)!;
+}
+
+/** Codes nobody verified within CODE_HOURS are forgotten with their name, class and sender. */
+export function dropExpired(db: Db, now = Date.now()) {
+  db.prepare("DELETE FROM pending WHERE created <= ?").run(now - CODE_HOURS * 3_600_000);
 }
 
 /** Unlinking forgets the player and their races. */

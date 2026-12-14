@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { authorizeUrl, checkIdToken, edupageSubject, hmac, newNonce, seal, tenantKeys, unseal, type KeySource } from "./auth.ts";
 import { board, PERIODS, refreshAll, refreshPlayer, SORTS, type PeriodId, type SortId } from "./board.ts";
 import { loadConfig, type Config } from "./config.ts";
-import { CODE_HOURS, linkPlayer, markSent, mayTake, openDb, ownerOf, pendingOf, playerOf, unlink, type Db, type Via } from "./db.ts";
+import { CODE_HOURS, dropExpired, linkPlayer, markSent, mayTake, openDb, ownerOf, pendingOf, playerOf, unlink, type Db, type Via } from "./db.ts";
 import { readFileSync } from "node:fs";
 import { addPage, boardHero, boardPage, layout, messagePage, minePage } from "./pages.ts";
 import { fetchProfile, hasCode } from "./typegg.ts";
@@ -60,6 +60,7 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
   };
 
   const refresh = async () => {
+    dropExpired(db);
     await refreshAll(db, cfg.typegg);
     updated = Date.now();
   };

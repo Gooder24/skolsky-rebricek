@@ -1,6 +1,6 @@
 // The whole path a student takes, against a fake TypeGG: sign in, name, code, verify, board, unlink.
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { after, before, test } from "node:test";
 import { refreshAll, refreshPlayer } from "../src/board.ts";
 import { loadConfig } from "../src/config.ts";
-import { markSent, mayTake, openDb, ownerOf } from "../src/db.ts";
+import { dropExpired, markSent, mayTake, openDb, ownerOf } from "../src/db.ts";
 import { makeApp } from "../src/server.ts";
 import type { Profile, Race } from "../src/typegg.ts";
 
@@ -244,6 +244,18 @@ test("names linked before the way was kept count as proven without Microsoft", (
   assert.equal(mayTake(owner, "iny", "microsoft"), true, "a Microsoft account may take it over");
   assert.equal(mayTake(owner, "iny", "edupage"), false);
   upgraded.close();
+  rmSync(dirname(path), { recursive: true });
+});
+
+test("unverified codes are forgotten after a day and deleted bytes do not stay in the file", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "rebricek-")), "r.sqlite");
+  const d = openDb(path);
+  d.prepare("INSERT INTO pending (subject, username, class, code, created) VALUES ('a', 'stara_ziadost', 'I.A', 'OATA-AAAA', ?), ('b', 'nova', 'I.A', 'OATA-BBBB', ?)").run(Date.now() - 25 * 3_600_000, Date.now());
+  dropExpired(d);
+  assert.deepEqual((d.prepare("SELECT code FROM pending").all() as { code: string }[]).map((r) => r.code), ["OATA-BBBB"]);
+  d.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  d.close();
+  assert.ok(!readFileSync(path).includes("stara_ziadost"), "the deleted name is overwritten in the file");
   rmSync(dirname(path), { recursive: true });
 });
 
