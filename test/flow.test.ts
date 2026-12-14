@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { refreshAll, refreshPlayer } from "../src/board.ts";
 import { loadConfig } from "../src/config.ts";
-import { openDb } from "../src/db.ts";
+import { markSent, openDb } from "../src/db.ts";
 import { makeApp } from "../src/server.ts";
 import type { Profile, Race } from "../src/typegg.ts";
 
@@ -160,6 +160,26 @@ test("a code reported for a Microsoft-signed name does nothing", async () => {
   assert.ok(code, "eva got a code");
   const res = await fetch(`${base}/api/edupage`, { method: "POST", headers: { authorization: "Bearer tok" }, body: JSON.stringify({ code, sender: "Niekto" }) });
   assert.deepEqual(await res.json(), { matched: false });
+});
+
+test("a code the owner confirms by hand counts as sent, only on the EduPage way", async () => {
+  profiles.set("u4", { userId: "u4", username: "bez_spravy", displayName: "", stats: { totalPp: 5 } });
+  const fero = browser();
+  await fero("/edupage");
+  const code = (await fero("/zacat", { prezyvka: "bez_spravy", trieda: "III.B" })).html.match(/OATA-[A-Z0-9]{4}/)?.[0]!;
+  assert.equal(markSent(db, "OATA-ZZZZ", "admin"), false);
+  assert.equal(markSent(db, code, "admin", Date.now() + 25 * 3_600_000), false, "an expired code is not confirmed");
+  assert.equal(markSent(db, ` ${code.toLowerCase()} `, "admin:fero"), true);
+  assert.match((await fero("/moj")).html, /EduPage správa s kódom prišla/);
+  profiles.get("u4")!.displayName = code;
+  assert.match((await fero("/overit", {})).html, /bez_spravy je v rebríčku/);
+  assert.equal((db.prepare("SELECT subject FROM players WHERE user_id = 'u4'").get() as { subject: string }).subject, "admin:fero");
+
+  profiles.set("u5", { userId: "u5", username: "gita_ms", displayName: "", stats: { totalPp: 5 } });
+  const gita = browser();
+  await gita("/dev-login?as=gita");
+  const msCode = (await gita("/zacat", { prezyvka: "gita_ms", trieda: "III.A" })).html.match(/OATA-[A-Z0-9]{4}/)?.[0]!;
+  assert.equal(markSent(db, msCode, "admin"), false, "a Microsoft-signed name needs no message");
 });
 
 test("a form from another site is refused", async () => {

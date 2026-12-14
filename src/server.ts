@@ -4,14 +4,13 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { authorizeUrl, checkIdToken, edupageSubject, hmac, newNonce, seal, tenantKeys, unseal, type KeySource } from "./auth.ts";
 import { board, PERIODS, refreshAll, refreshPlayer, SORTS, type PeriodId, type SortId } from "./board.ts";
 import { loadConfig, type Config } from "./config.ts";
-import { openDb, pendingOf, playerOf, unlink, type Db } from "./db.ts";
+import { CODE_HOURS, markSent, openDb, pendingOf, playerOf, unlink, type Db } from "./db.ts";
 import { readFileSync } from "node:fs";
 import { addPage, boardHero, boardPage, layout, messagePage, minePage } from "./pages.ts";
 import { fetchProfile, hasCode } from "./typegg.ts";
 
 const SESSION = "rb_s";
 const NONCE = "rb_n";
-const CODE_HOURS = 24;
 
 // The logo of OATA and the Outfit font (SIL OFL, public/OFL-Outfit.txt), served from here so the page loads nothing from elsewhere.
 const STATIC: Record<string, { type: string; body: Buffer }> = Object.fromEntries(
@@ -143,10 +142,9 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
       }
       if (typeof msg.code !== "string" || typeof msg.sender !== "string" || !msg.sender.trim()) return send(res, 400, "chýba kód alebo odosielateľ");
       // Only a name started on the EduPage way takes it, and only within the code's 24 hours.
-      const r = db.prepare("UPDATE pending SET school = ? WHERE code = ? AND subject LIKE 'claim:%' AND created > ?")
-        .run(edupageSubject(cfg.secret, msg.sender), msg.code.toUpperCase(), Date.now() - CODE_HOURS * 3_600_000);
+      const matched = markSent(db, msg.code, edupageSubject(cfg.secret, msg.sender));
       res.writeHead(200, { "content-type": "application/json" });
-      return res.end(JSON.stringify({ matched: r.changes > 0 }));
+      return res.end(JSON.stringify({ matched }));
     }
 
     if (req.method === "GET" && path === "/prihlasit") {

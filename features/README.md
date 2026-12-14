@@ -12,7 +12,9 @@
 4. **Záloha cez EduPage:** bez Microsoftu zvolí „Overiť cez EduPage“, dostane kód, dá ho na profil TypeGG a pošle ho
    správou na EduPage Karolovi Ľuptákovi; stránka ukáže, že správa prišla, a po Overiť je v rebríčku a prihlásený.
    Bez správy alebo bez kódu na profile neprejde, kód k Microsoft overeniu sa správou nepriradí, cudzí token
-   neprejde. Kontroly: `test/flow.test.ts` („the EduPage way…“, „a code reported for a Microsoft-signed name…“),
+   neprejde. Kto správu poslať nemôže (EduPage nepustí k človeku z inej triedy), povie kód Karolovi inak a ten ho uzná
+   cez `admin.ts potvrd`. Kontroly: `test/flow.test.ts` („the EduPage way…“, „a code reported for a Microsoft-signed
+   name…“, „a code the owner confirms by hand…“),
    `test/watch.test.ts` (ktoré správy sa počítajú).
 5. **Odpojenie:** prezývka zmizne z rebríčka aj s pretekmi. Kontrola: `test/flow.test.ts`.
 6. **Verejná stránka žije:** `features/run.sh --live` skontroluje, že https://dvoriste.xyz/typegg/ odpovedá 200.

@@ -58,6 +58,18 @@ export function allPlayers(db: Db) {
   return db.prepare("SELECT * FROM players").all() as Player[];
 }
 
+/** How long a code waits to be put on the profile (and, on the EduPage way, to be sent). */
+export const CODE_HOURS = 24;
+
+/**
+ * Marks the code of a name started on the EduPage way as sent by `school`, the owner it will belong to.
+ * A code for a Microsoft-signed name or an expired one is left alone. Returns whether a code was marked.
+ */
+export function markSent(db: Db, code: string, school: string, now = Date.now()) {
+  return db.prepare("UPDATE pending SET school = ? WHERE code = ? AND subject LIKE 'claim:%' AND created > ?")
+    .run(school, code.trim().toUpperCase(), now - CODE_HOURS * 3_600_000).changes > 0;
+}
+
 /** Unlinking forgets the player and their races. */
 export function unlink(db: Db, subject: string) {
   const p = playerOf(db, subject);

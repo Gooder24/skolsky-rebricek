@@ -26,8 +26,8 @@ odosielateľ a prezývku si spravuje rovnako ako po Microsofte.
 ## Správa
 
 Na stroji so stránkou, s premennými z jej súboru prostredia (`set -a; . ~/.config/skolsky-rebricek.env; set +a`, v ňom aj `PUBLIC_URL`, `BASE_PATH` a `DB`): `node src/admin.ts pripoj <prezývka> <trieda> <meno>` zapíše prezývku bez
-krokov s kódom (napr. vlastníkovi stránky, ktorý si EduPage správu poslať nevie), `node src/admin.ts vstup <meno>`
-vypíše odkaz na prihlásenie platný hodinu, `node src/admin.ts zoznam` vypíše hráčov.
+krokov s kódom (napr. vlastníkovi stránky, ktorý si EduPage správu poslať nevie), `node src/admin.ts potvrd <kód> <meno>` uzná kód z cesty EduPage, ako keby správa prišla (žiak, ktorému EduPage
+nedovolí písať človeku z inej triedy, povie kód inak), `node src/admin.ts vstup <meno>` vypíše odkaz na prihlásenie platný hodinu, `node src/admin.ts zoznam` vypíše hráčov.
 
 ## Prihlásenie bez tajomstva
 
