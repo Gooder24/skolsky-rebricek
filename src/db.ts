@@ -40,10 +40,14 @@ export function openDb(path: string) {
   // school: for a name started without signing in, the HMAC of the EduPage sender who sent its code.
   const cols = db.prepare("PRAGMA table_info(pending)").all() as { name: string }[];
   if (!cols.some((c) => c.name === "school")) db.exec("ALTER TABLE pending ADD COLUMN school TEXT");
+  // via: how the owner proved the school, "microsoft", "edupage" or "admin" (NULL for names linked before it was kept).
+  const pcols = db.prepare("PRAGMA table_info(players)").all() as { name: string }[];
+  if (!pcols.some((c) => c.name === "via")) db.exec("ALTER TABLE players ADD COLUMN via TEXT");
   return db;
 }
 
-export type Player = { subject: string; user_id: string; username: string; class: string; verified_at: number; profile: string | null; profile_at: number | null };
+export type Via = "microsoft" | "edupage" | "admin";
+export type Player = { subject: string; user_id: string; username: string; class: string; verified_at: number; profile: string | null; profile_at: number | null; via: Via | null };
 export type Pending = { subject: string; username: string; class: string; code: string; created: number; school: string | null };
 
 export function playerOf(db: Db, subject: string) {
@@ -68,6 +72,35 @@ export const CODE_HOURS = 24;
 export function markSent(db: Db, code: string, school: string, now = Date.now()) {
   return db.prepare("UPDATE pending SET school = ? WHERE code = ? AND subject LIKE 'claim:%' AND created > ?")
     .run(school, code.toUpperCase(), now - CODE_HOURS * 3_600_000).changes > 0;
+}
+
+/** The subject that already has this TypeGG account, and how it proved the school. */
+export function ownerOf(db: Db, userId: string) {
+  return db.prepare("SELECT subject, via FROM players WHERE user_id = ?").get(userId) as { subject: string; via: Via | null } | undefined;
+}
+
+/**
+ * Whether `subject` may link a TypeGG account `owner` already has: a name is taken from someone else only by a school
+ * Microsoft account, and only from an owner who proved the school another way (EduPage, admin.ts).
+ */
+export function mayTake(owner: { subject: string; via: Via | null } | undefined, subject: string, via: Via) {
+  return !owner || owner.subject === subject || (via === "microsoft" && owner.via !== "microsoft");
+}
+
+/**
+ * Links a TypeGG account to `subject`; check mayTake first. One subject has one name, so its old one goes. A name
+ * moved from another owner keeps its races.
+ */
+export function linkPlayer(db: Db, p: { subject: string; userId: string; username: string; cls: string; via: Via }) {
+  const owner = ownerOf(db, p.userId);
+  if (owner?.subject !== p.subject) unlink(db, p.subject);
+  if (owner) {
+    db.prepare("UPDATE players SET subject = ?, username = ?, class = ?, via = ?, verified_at = ? WHERE user_id = ?").run(p.subject, p.username, p.cls, p.via, Date.now(), p.userId);
+    if (owner.subject !== p.subject) db.prepare("DELETE FROM pending WHERE subject = ?").run(owner.subject);
+  } else {
+    db.prepare("INSERT INTO players (subject, user_id, username, class, verified_at, via) VALUES (?, ?, ?, ?, ?, ?)").run(p.subject, p.userId, p.username, p.cls, Date.now(), p.via);
+  }
+  return playerOf(db, p.subject)!;
 }
 
 /** Unlinking forgets the player and their races. */

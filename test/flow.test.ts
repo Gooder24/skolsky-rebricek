@@ -182,6 +182,38 @@ test("a code the owner confirms by hand counts as sent, only on the EduPage way"
   assert.equal(markSent(db, msCode, "admin"), false, "a Microsoft-signed name needs no message");
 });
 
+test("a name proven by EduPage moves to the student's Microsoft account with its races", async () => {
+  profiles.set("u6", { userId: "u6", username: "prevod", displayName: "", stats: { totalPp: 5 } });
+  races.set("u6", [{ raceId: "p1", timestamp: new Date(Date.now() - DAY).toISOString(), wpm: 70, accuracy: 0.96, pp: 30 }]);
+  const edu = browser();
+  await edu("/edupage");
+  const code = (await edu("/zacat", { prezyvka: "prevod", trieda: "III.B" })).html.match(/OATA-[A-Z0-9]{4}/)?.[0]!;
+  markSent(db, code, "edupage:hana");
+  profiles.get("u6")!.displayName = code;
+  assert.match((await edu("/overit", {})).html, /prevod je v rebríčku/);
+  await refreshAll(db, process.env.TYPEGG_API!, 0);
+  const racesOf = () => (db.prepare("SELECT COUNT(*) AS n FROM races WHERE user_id = 'u6'").get() as { n: number }).n;
+  assert.equal(racesOf(), 1);
+
+  // The same student signs in with Microsoft and proves the name again: it becomes theirs.
+  const ms = browser();
+  await ms("/dev-login?as=hana");
+  const code2 = (await ms("/zacat", { prezyvka: "prevod", trieda: "III.A" })).html.match(/OATA-[A-Z0-9]{4}/)?.[0]!;
+  assert.match((await ms("/overit", {})).html, /zatiaľ nevidíme/, "the code on the profile is still needed");
+  profiles.get("u6")!.displayName = code2;
+  assert.match((await ms("/overit", {})).html, /prevod je v rebríčku/);
+  const row = db.prepare("SELECT subject, class, via FROM players WHERE user_id = 'u6'").get() as { subject: string; class: string; via: string };
+  assert.deepEqual({ ...row, subject: row.subject === "edupage:hana" }, { subject: false, class: "III.A", via: "microsoft" });
+  assert.equal(racesOf(), 1, "races stay");
+  assert.match((await ms("/moj")).html, /Zmeniť triedu/);
+  assert.doesNotMatch((await edu("/moj")).html, /Zmeniť triedu/, "the EduPage session no longer owns it");
+
+  // Another Microsoft account cannot take it from a Microsoft owner.
+  const other = browser();
+  await other("/dev-login?as=ivo");
+  assert.match((await other("/zacat", { prezyvka: "prevod", trieda: "III.B" })).html, /už má overenú niekto iný/);
+});
+
 test("a form from another site is refused", async () => {
   const res = await fetch(`${base}/odpojit`, { method: "POST", headers: { origin: "https://evil.example" } });
   assert.equal(res.status, 403);

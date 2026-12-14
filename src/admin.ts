@@ -9,7 +9,7 @@
 import { hmac, seal } from "./auth.ts";
 import { refreshPlayer } from "./board.ts";
 import { loadConfig } from "./config.ts";
-import { allPlayers, markSent, openDb, playerOf, unlink } from "./db.ts";
+import { allPlayers, linkPlayer, markSent, openDb, mayTake, ownerOf } from "./db.ts";
 import { fetchProfile } from "./typegg.ts";
 
 const cfg = loadConfig();
@@ -24,11 +24,8 @@ if (cmd === "pripoj" && args.length === 3) {
   const profile = await fetchProfile(cfg.typegg, nick);
   if (!profile) throw new Error(`na TypeGG nie je ${nick}`);
   const subject = subjectOf(name);
-  const owner = db.prepare("SELECT subject FROM players WHERE user_id = ?").get(profile.userId) as { subject: string } | undefined;
-  if (owner && owner.subject !== subject) throw new Error(`${profile.username} už má overenú niekto iný`);
-  unlink(db, subject);
-  db.prepare("INSERT INTO players (subject, user_id, username, class, verified_at) VALUES (?, ?, ?, ?, ?)").run(subject, profile.userId, profile.username, cls, Date.now());
-  await refreshPlayer(db, cfg.typegg, playerOf(db, subject)!);
+  if (!mayTake(ownerOf(db, profile.userId), subject, "admin")) throw new Error(`${profile.username} už má overenú niekto iný`);
+  await refreshPlayer(db, cfg.typegg, linkPlayer(db, { subject, userId: profile.userId, username: profile.username, cls, via: "admin" }));
   console.log(`${profile.username} (${cls}) je v rebríčku\nprihlásenie na hodinu: ${link(name)}`);
 } else if (cmd === "potvrd" && args.length === 2) {
   const code = args[0]!.trim().toUpperCase();
@@ -39,7 +36,7 @@ if (cmd === "pripoj" && args.length === 3) {
 } else if (cmd === "vstup" && args.length === 1) {
   console.log(link(args[0]!));
 } else if (cmd === "zoznam") {
-  for (const p of allPlayers(db)) console.log(`${p.username}\t${p.class}\t${new Date(p.verified_at).toISOString().slice(0, 10)}`);
+  for (const p of allPlayers(db)) console.log(`${p.username}\t${p.class}\t${p.via ?? "?"}\t${new Date(p.verified_at).toISOString().slice(0, 10)}`);
 } else {
   console.error("použitie: node src/admin.ts pripoj <prezývka> <trieda> <meno> | potvrd <kód> <meno> | vstup <meno> | zoznam");
   process.exit(2);

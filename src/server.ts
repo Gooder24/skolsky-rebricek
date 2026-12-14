@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { authorizeUrl, checkIdToken, edupageSubject, hmac, newNonce, seal, tenantKeys, unseal, type KeySource } from "./auth.ts";
 import { board, PERIODS, refreshAll, refreshPlayer, SORTS, type PeriodId, type SortId } from "./board.ts";
 import { loadConfig, type Config } from "./config.ts";
-import { CODE_HOURS, markSent, openDb, pendingOf, playerOf, unlink, type Db } from "./db.ts";
+import { CODE_HOURS, linkPlayer, markSent, mayTake, openDb, ownerOf, pendingOf, playerOf, unlink, type Db, type Via } from "./db.ts";
 import { readFileSync } from "node:fs";
 import { addPage, boardHero, boardPage, layout, messagePage, minePage } from "./pages.ts";
 import { fetchProfile, hasCode } from "./typegg.ts";
@@ -64,7 +64,8 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
     updated = Date.now();
   };
 
-  // The session is a proven school account ({s}) or, on the EduPage way before its message came, a claim ({c}).
+  // The session is a proven school account ({s}, with m: 1 when Microsoft proved it) or, on the EduPage way before its
+  // message came, a claim ({c}).
   function sessionOf(req: IncomingMessage) {
     return unseal(cfg.secret, cookies(req)[SESSION]);
   }
@@ -75,11 +76,12 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
   /** Who owns a pending name: the school subject, or `claim:<id>` on the EduPage way. */
   function actorOf(req: IncomingMessage) {
     const s = sessionOf(req);
-    if (typeof s?.s === "string") return { id: s.s, claim: false };
-    if (typeof s?.c === "string") return { id: `claim:${s.c}`, claim: true };
+    if (typeof s?.s === "string") return { id: s.s, claim: false, via: (s.m === 1 ? "microsoft" : s.e === 1 ? "edupage" : "admin") as Via };
+    if (typeof s?.c === "string") return { id: `claim:${s.c}`, claim: true, via: "edupage" as Via };
     return null;
   }
-  const sessionCookie = (subject: string) => cookie(SESSION, seal(cfg.secret, { s: subject }, 30 * 86_400), 30 * 86_400);
+  const sessionCookie = (subject: string, via: Via) =>
+    cookie(SESSION, seal(cfg.secret, { s: subject, ...(via === "microsoft" ? { m: 1 } : via === "edupage" ? { e: 1 } : {}) }, 30 * 86_400), 30 * 86_400);
 
   function send(res: ServerResponse, status: number, html: string, headers: Record<string, string | string[]> = {}) {
     res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", "referrer-policy": "same-origin", ...headers });
@@ -127,7 +129,7 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
     if (req.method === "GET" && path === "/vstup") {
       const t = unseal(cfg.secret, url.searchParams.get("t") ?? "");
       if (t?.purpose !== "vstup" || typeof t.s !== "string") return send(res, 403, page(req, "Prihlásenie", messagePage("Odkaz na prihlásenie neplatí alebo vypršal.", cfg.base)));
-      return go(res, "/moj", { "set-cookie": sessionCookie(t.s) });
+      return go(res, "/moj", { "set-cookie": sessionCookie(t.s, "admin") });
     }
 
     // The EduPage watcher on asus reports a code it found in a message: the code and who sent it, nothing else.
@@ -165,12 +167,13 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
       if (!state || !nonce || state.n !== nonce) return send(res, 400, page(req, "Prihlásenie", messagePage("Prihlásenie vypršalo, skús to znova.", cfg.base)));
       const r = await checkIdToken(f.get("id_token") ?? "", { loginBase: cfg.loginBase, tenant: cfg.tenant, clientId: cfg.clientId, nonce, keys });
       if ("error" in r) return send(res, 403, page(req, "Prihlásenie", messagePage(`Prihlásiť sa dá len školským účtom (${r.error}).`, cfg.base)));
-      return go(res, "/moj", { "set-cookie": [sessionCookie(hmac(cfg.secret, `sub:${r.sub}`)), cookie(NONCE, "", 0, "None")] });
+      return go(res, "/moj", { "set-cookie": [sessionCookie(hmac(cfg.secret, `sub:${r.sub}`), "microsoft"), cookie(NONCE, "", 0, "None")] });
     }
 
     if (req.method === "GET" && path === "/dev-login" && cfg.devLogin) {
       const as = url.searchParams.get("as") ?? "test";
-      return go(res, "/moj", { "set-cookie": cookie(SESSION, seal(cfg.secret, { s: hmac(cfg.secret, `dev:${as}`) }, 86_400), 86_400) });
+      // Stands in for a Microsoft sign-in.
+      return go(res, "/moj", { "set-cookie": sessionCookie(hmac(cfg.secret, `dev:${as}`), "microsoft") });
     }
 
     const actor = actorOf(req);
@@ -197,9 +200,8 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
       const profile = await fetchProfile(cfg.typegg, name).catch(() => undefined);
       if (profile === undefined) return mine(res, { err: "TypeGG teraz neodpovedá, skús to o chvíľu." });
       if (!profile) return mine(res, { err: `Na TypeGG nie je hráč ${name}.` });
-      const owner = db.prepare("SELECT subject FROM players WHERE user_id = ?").get(profile.userId) as { subject: string } | undefined;
       // On the EduPage way the owner is known only after the message, so that check waits for Overiť.
-      if (owner && !actor.claim && owner.subject !== subject) return mine(res, { err: `${profile.username} už má overenú niekto iný.` });
+      if (!actor.claim && !mayTake(ownerOf(db, profile.userId), actor.id, actor.via)) return mine(res, { err: `${profile.username} už má overenú niekto iný.` });
       db.prepare("INSERT OR REPLACE INTO pending (subject, username, class, code, created) VALUES (?, ?, ?, ?, ?)").run(actor.id, profile.username, cls, uniqueCode(), Date.now());
       return go(res, "/moj");
     }
@@ -217,16 +219,13 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
       const profile = await fetchProfile(cfg.typegg, p.username).catch(() => undefined);
       if (profile === undefined) return mine(res, { err: "TypeGG teraz neodpovedá, skús to o chvíľu." });
       if (!profile || !hasCode(profile, p.code)) return mine(res, { err: `Kód ${p.code} na profile ${p.username} zatiaľ nevidíme. Ulož ho do Display name a skús znova.` });
-      const owner = db.prepare("SELECT subject FROM players WHERE user_id = ?").get(profile.userId) as { subject: string } | undefined;
-      if (owner && owner.subject !== ownerSubject) return mine(res, { err: `${profile.username} už má overenú niekto iný.` });
-      // One school account has one name: linking a new one replaces the old one.
-      unlink(db, ownerSubject);
+      if (!mayTake(ownerOf(db, profile.userId), ownerSubject, actor.via)) return mine(res, { err: `${profile.username} už má overenú niekto iný.` });
       db.prepare("DELETE FROM pending WHERE subject = ?").run(actor.id);
-      db.prepare("INSERT INTO players (subject, user_id, username, class, verified_at) VALUES (?, ?, ?, ?, ?)").run(ownerSubject, profile.userId, profile.username, p.class, Date.now());
-      const player = playerOf(db, ownerSubject);
-      if (player) refreshPlayer(db, cfg.typegg, player).catch((e: Error) => console.error(`first refresh: ${e.message}`));
+      // One school account has one name: linking a new one replaces the old one.
+      const player = linkPlayer(db, { subject: ownerSubject, userId: profile.userId, username: profile.username, cls: p.class, via: actor.via });
+      refreshPlayer(db, cfg.typegg, player).catch((e: Error) => console.error(`first refresh: ${e.message}`));
       const done = `/moj?${new URLSearchParams({ msg: `Hotovo, ${profile.username} je v rebríčku. Výsledky sa doplnia o pár minút.` })}`;
-      return go(res, done, actor.claim ? { "set-cookie": sessionCookie(ownerSubject) } : {});
+      return go(res, done, actor.claim ? { "set-cookie": sessionCookie(ownerSubject, "edupage") } : {});
     }
 
     if (path === "/zrusit") {

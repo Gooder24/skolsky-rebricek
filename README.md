@@ -21,7 +21,9 @@ na EduPage používateľovi z `EDUPAGE_RECIPIENT`. `src/edupage-watch.ts` beží
 EduPage číta (tu asus cez [Weft](https://github.com/Gooder24/weft), príkaz `weft --json read EduPage`), nájde kódy
 v správach od iných ľudí za posledný deň a pošle stránke na `POST /api/edupage` len kód a meno odosielateľa
 (s `Authorization: Bearer $EDUPAGE_TOKEN`). Stránka si z mena nechá len HMAC; po Overiť je žiak prihlásený ako ten
-odosielateľ a prezývku si spravuje rovnako ako po Microsofte.
+odosielateľ a prezývku si spravuje rovnako ako po Microsofte. Keď sa neskôr prihlási Microsoftom a prezývku overí kódom
+znova, prevedie sa na jeho Microsoft účet aj s pretekmi (`players.via` hovorí, ako vlastník dokázal školu; prezývku od
+vlastníka s `microsoft` neprevezme nikto).
 
 ## Správa
 
