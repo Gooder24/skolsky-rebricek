@@ -36,7 +36,7 @@ if (cmd === "pripoj" && args.length === 3) {
 } else if (cmd === "vstup" && args.length === 1) {
   console.log(link(args[0]!));
 } else if (cmd === "zoznam") {
-  for (const p of allPlayers(db)) console.log(`${p.username}\t${p.class}\t${p.via ?? "?"}\t${new Date(p.verified_at).toISOString().slice(0, 10)}`);
+  for (const p of allPlayers(db)) console.log(`${p.username}\t${p.class}\t${p.via}\t${new Date(p.verified_at).toISOString().slice(0, 10)}`);
 } else {
   console.error("použitie: node src/admin.ts pripoj <prezývka> <trieda> <meno> | potvrd <kód> <meno> | vstup <meno> | zoznam");
   process.exit(2);

@@ -64,7 +64,8 @@ export function makeApp(cfg: Config, db: Db, keys: KeySource) {
     updated = Date.now();
   };
 
-  // The session is a proven school account ({s}, with m: 1 when Microsoft proved it) or, on the EduPage way before its
+  // The session is a proven school account ({s}, with m: 1 when Microsoft proved it; no session from before m was kept
+  // came from Microsoft, whose sign-in was not on yet) or, on the EduPage way before its
   // message came, a claim ({c}).
   function sessionOf(req: IncomingMessage) {
     return unseal(cfg.secret, cookies(req)[SESSION]);

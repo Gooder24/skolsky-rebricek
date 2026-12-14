@@ -1,11 +1,15 @@
 // The whole path a student takes, against a fake TypeGG: sign in, name, code, verify, board, unlink.
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { after, before, test } from "node:test";
 import { refreshAll, refreshPlayer } from "../src/board.ts";
 import { loadConfig } from "../src/config.ts";
-import { markSent, openDb } from "../src/db.ts";
+import { markSent, mayTake, openDb, ownerOf } from "../src/db.ts";
 import { makeApp } from "../src/server.ts";
 import type { Profile, Race } from "../src/typegg.ts";
 
@@ -195,6 +199,9 @@ test("a name proven by EduPage moves to the student's Microsoft account with its
   const racesOf = () => (db.prepare("SELECT COUNT(*) AS n FROM races WHERE user_id = 'u6'").get() as { n: number }).n;
   assert.equal(racesOf(), 1);
 
+  // The EduPage owner has started another name meanwhile; the move must not cancel it.
+  db.prepare("INSERT INTO pending (subject, username, class, code, created) VALUES ('edupage:hana', 'ina', 'III.B', 'OATA-INAA', ?)").run(Date.now());
+
   // The same student signs in with Microsoft and proves the name again: it becomes theirs.
   const ms = browser();
   await ms("/dev-login?as=hana");
@@ -205,6 +212,7 @@ test("a name proven by EduPage moves to the student's Microsoft account with its
   const row = db.prepare("SELECT subject, class, via FROM players WHERE user_id = 'u6'").get() as { subject: string; class: string; via: string };
   assert.deepEqual({ ...row, subject: row.subject === "edupage:hana" }, { subject: false, class: "III.A", via: "microsoft" });
   assert.equal(racesOf(), 1, "races stay");
+  assert.ok(db.prepare("SELECT 1 FROM pending WHERE code = 'OATA-INAA'").get(), "the former owner's other request stays");
   assert.match((await ms("/moj")).html, /Zmeniť triedu/);
   assert.doesNotMatch((await edu("/moj")).html, /Zmeniť triedu/, "the EduPage session no longer owns it");
 
@@ -222,6 +230,21 @@ test("the tab icon is the school's square icon", async () => {
     const png = Buffer.from(await res.arrayBuffer());
     assert.equal(png.readUInt32BE(16), png.readUInt32BE(20), `${href} is square`);
   }
+});
+
+test("names linked before the way was kept count as proven without Microsoft", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "rebricek-")), "old.sqlite");
+  const old = new DatabaseSync(path);
+  old.exec("CREATE TABLE players (subject TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE, username TEXT NOT NULL, class TEXT NOT NULL, verified_at INTEGER NOT NULL, profile TEXT, profile_at INTEGER)");
+  old.prepare("INSERT INTO players (subject, user_id, username, class, verified_at) VALUES ('s', 'u', 'stary', 'III.A', 0)").run();
+  old.close();
+  const upgraded = openDb(path);
+  const owner = ownerOf(upgraded, "u");
+  assert.equal(owner?.via, "admin");
+  assert.equal(mayTake(owner, "iny", "microsoft"), true, "a Microsoft account may take it over");
+  assert.equal(mayTake(owner, "iny", "edupage"), false);
+  upgraded.close();
+  rmSync(dirname(path), { recursive: true });
 });
 
 test("a form from another site is refused", async () => {
