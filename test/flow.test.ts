@@ -169,7 +169,7 @@ test("a code the owner confirms by hand counts as sent, only on the EduPage way"
   const code = (await fero("/zacat", { prezyvka: "bez_spravy", trieda: "III.B" })).html.match(/OATA-[A-Z0-9]{4}/)?.[0]!;
   assert.equal(markSent(db, "OATA-ZZZZ", "admin"), false);
   assert.equal(markSent(db, code, "admin", Date.now() + 25 * 3_600_000), false, "an expired code is not confirmed");
-  assert.equal(markSent(db, ` ${code.toLowerCase()} `, "admin:fero"), true);
+  assert.equal(markSent(db, code.toLowerCase(), "admin:fero"), true);
   assert.match((await fero("/moj")).html, /EduPage správa s kódom prišla/);
   profiles.get("u4")!.displayName = code;
   assert.match((await fero("/overit", {})).html, /bez_spravy je v rebríčku/);

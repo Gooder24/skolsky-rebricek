@@ -31,8 +31,9 @@ if (cmd === "pripoj" && args.length === 3) {
   await refreshPlayer(db, cfg.typegg, playerOf(db, subject)!);
   console.log(`${profile.username} (${cls}) je v rebríčku\nprihlásenie na hodinu: ${link(name)}`);
 } else if (cmd === "potvrd" && args.length === 2) {
-  const [code, name] = args as [string, string];
-  const p = db.prepare("SELECT username, class FROM pending WHERE code = ?").get(code.trim().toUpperCase()) as { username: string; class: string } | undefined;
+  const code = args[0]!.trim().toUpperCase();
+  const name = args[1]!;
+  const p = db.prepare("SELECT username, class FROM pending WHERE code = ?").get(code) as { username: string; class: string } | undefined;
   if (!markSent(db, code, subjectOf(name))) throw new Error(`${code} nečaká na EduPage správu (neexistuje, vypršal alebo je z prihlásenia Microsoftom)`);
   console.log(`${code} (${p!.username}, ${p!.class}) potvrdený: keď má kód na profile TypeGG, stlačí Overiť\nprihlásenie neskôr: node src/admin.ts vstup ${name}`);
 } else if (cmd === "vstup" && args.length === 1) {

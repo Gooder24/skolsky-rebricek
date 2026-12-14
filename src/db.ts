@@ -67,7 +67,7 @@ export const CODE_HOURS = 24;
  */
 export function markSent(db: Db, code: string, school: string, now = Date.now()) {
   return db.prepare("UPDATE pending SET school = ? WHERE code = ? AND subject LIKE 'claim:%' AND created > ?")
-    .run(school, code.trim().toUpperCase(), now - CODE_HOURS * 3_600_000).changes > 0;
+    .run(school, code.toUpperCase(), now - CODE_HOURS * 3_600_000).changes > 0;
 }
 
 /** Unlinking forgets the player and their races. */
