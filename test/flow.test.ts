@@ -214,6 +214,16 @@ test("a name proven by EduPage moves to the student's Microsoft account with its
   assert.match((await other("/zacat", { prezyvka: "prevod", trieda: "III.B" })).html, /už má overenú niekto iný/);
 });
 
+test("the tab icon is the school's square icon", async () => {
+  const html = await (await fetch(`${base}/`)).text();
+  for (const href of html.match(/<link rel="(?:icon|apple-touch-icon)" href="[^"]+"/g)!.map((l) => l.split('href="')[1]!.slice(0, -1))) {
+    const res = await fetch(new URL(href, base));
+    assert.equal(res.status, 200, href);
+    const png = Buffer.from(await res.arrayBuffer());
+    assert.equal(png.readUInt32BE(16), png.readUInt32BE(20), `${href} is square`);
+  }
+});
+
 test("a form from another site is refused", async () => {
   const res = await fetch(`${base}/odpojit`, { method: "POST", headers: { origin: "https://evil.example" } });
   assert.equal(res.status, 403);

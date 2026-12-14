@@ -70,5 +70,5 @@ Premenné prostredia (`src/config.ts`):
 
 ## Licencia
 
-Kód je pod MIT. Logo OATA (`public/oata-logo.png`) a farby stránky patria škole, nie sú pod MIT. Písmo Outfit
+Kód je pod MIT. Logo OATA (`public/oata-logo.png`, ikony `public/oata-icon-*.png` zo stránky školy) a farby stránky patria škole, nie sú pod MIT. Písmo Outfit
 (`public/outfit-*.woff2`) je pod SIL Open Font License, `public/OFL-Outfit.txt`.

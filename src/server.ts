@@ -14,7 +14,7 @@ const NONCE = "rb_n";
 
 // The logo of OATA and the Outfit font (SIL OFL, public/OFL-Outfit.txt), served from here so the page loads nothing from elsewhere.
 const STATIC: Record<string, { type: string; body: Buffer }> = Object.fromEntries(
-  [["oata-logo.png", "image/png"], ["outfit-latin.woff2", "font/woff2"], ["outfit-latin-ext.woff2", "font/woff2"]].map(([name, type]) => [
+  [["oata-logo.png", "image/png"], ["oata-icon-32x32.png", "image/png"], ["oata-icon-192x192.png", "image/png"], ["oata-icon-180x180.png", "image/png"], ["outfit-latin.woff2", "font/woff2"], ["outfit-latin-ext.woff2", "font/woff2"]].map(([name, type]) => [
     name,
     { type, body: readFileSync(new URL(`../public/${name}`, import.meta.url)) },
   ]),

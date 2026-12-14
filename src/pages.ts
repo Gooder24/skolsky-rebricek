@@ -89,7 +89,7 @@ function classTag(cls: string) {
 
 export function layout(o: { base: string; title: string; school: string; schoolUrl: string; signedIn: boolean; body: string; hero?: string }) {
   return `<!doctype html><html lang="sk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(o.title)} – ${esc(o.school)}</title><link rel="icon" href="${o.base}/s/oata-logo.png"><style>${CSS.replaceAll("%BASE%", o.base)}</style></head>
+<title>${esc(o.title)} – ${esc(o.school)}</title><link rel="icon" href="${o.base}/s/oata-icon-32x32.png" sizes="32x32"><link rel="icon" href="${o.base}/s/oata-icon-192x192.png" sizes="192x192"><link rel="apple-touch-icon" href="${o.base}/s/oata-icon-180x180.png"><style>${CSS.replaceAll("%BASE%", o.base)}</style></head>
 <body><div class="wrap top"><a href="${esc(o.schoolUrl)}"><img src="${o.base}/s/oata-logo.png" alt="${esc(o.school)}" width="132" height="30"></a>
 ${o.signedIn ? `<a class="btn ghost" href="${o.base}/moj">Moja prezývka</a>` : `<a class="btn add" href="${o.base}/pridat">Zaregistrovať sa</a>`}</div>
 <main class="wrap">${o.hero ?? `<div class="hero"><div><p class="kicker"><a href="${o.base}/">Rebríček v písaní na klávesnici</a></p><h1>${esc(o.title)}</h1></div></div>`}${o.body}</main>
