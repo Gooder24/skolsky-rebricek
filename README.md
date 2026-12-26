@@ -1,12 +1,16 @@
 # Školský rebríček TypeGG
 
+> Od 26. 12. 2026 nebeží. Rebríček bude súčasťou školskej appky OATA písanie. Z tohto kódu sa jej hodí prihlásenie školským
+> Microsoftom bez tajomstva (`src/auth.ts`), overenie prezývky kódom na profile TypeGG (`src/typegg.ts`), meno uložené len
+> ako HMAC a rebríček podľa tried a období (`src/board.ts`).
+
 Rebríček hráčov [TypeGG](https://typegg.io) z jednej školy. Žiak dokáže, že je zo školy (školským Microsoft účtom,
 alebo ako záloha správou na EduPage), zadá svoju prezývku z TypeGG a overí ju kódom, ktorý si na chvíľu dá do Display
 name alebo do poľa Keyboard na svojom profile.
 Rebríček potom ukazuje jeho CPM (WPM z TypeGG × 5), presnosť, počet pretekov a pp za týždeň, 30 dní alebo celkovo,
 s filtrom podľa triedy. Turnaje sa hrajú priamo na TypeGG; táto stránka len ukazuje výsledky.
 
-Beží na https://dvoriste.xyz/typegg pre Obchodnú akadémiu sv. Tomáša Akvinského v Žiline.
+Bežal na https://dvoriste.xyz/typegg pre Obchodnú akadémiu sv. Tomáša Akvinského v Žiline.
 
 ## Čo si pamätá
 
